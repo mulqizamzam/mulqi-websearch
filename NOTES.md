@@ -66,9 +66,11 @@ Gunakan `Object.keys(PLATFORMS)`.
   dipakai).
 - `readCapped()` di `lib/index.js` memotong stream body pada `maxBodyChars`
   sebelum akumulasi penuh, membatalkan reader saat cap tercapai, dan
-  mengembalikan `truncated: true` — termasuk saat isi berhenti tepat di cap
-  (satu chunk tambahan dibaca untuk membedakan "habis" dari "dipotong").
-  Fallback `body.text()` hanya dipakai bila tidak ada `getReader`.
+  mengembalikan `truncated: true` bila masih ada data setelah cap. Bila isi
+  berhenti tepat di cap, `truncated: false` — tidak ada yang dibuang. Satu
+  chunk tambahan dibaca untuk membedakan kedua kasus itu.
+  Fallback `body.text()` hanya dipakai bila tidak ada `getReader`, dan kini
+  mengecek abort setelah selesai.
 - `withAbortTimeout()` di `lib/scheduler.js` dipakai scheduler, probe, dan
   `mulqi-fetch`: timeout meng-abort kerja, bukan hanya `Promise.race`, jadi
   socket/child tidak yatim. `fetchTimeoutMs` default 100000, di-clamp ke 115000.
@@ -89,6 +91,35 @@ Gunakan `Object.keys(PLATFORMS)`.
   sinyal itu. Tool plugin sendiri punya `timeoutMs` 120s, jadi budget internal
   100s memberi ruang sebelum deadline tool.
 
+## Bug hunt v1.2.1 (belum di-commit)
+
+- `parseCliJson()` dipakai ketiga jalur CLI; envelope bukan JSON kini error
+  `modsearch ... produced no JSON: ...`, bukan `SyntaxError` mentah.
+- `childFailure()` menangani kill karena output > 1.000.000 char dengan pesan
+  `... output exceeded 1000000 chars`, bukan `exit null` + fragmen stdout.
+- `withAbortTimeout()` kini menolak segera saat sinyal caller abort, bahkan bila
+  worker mengabaikan sinyal; test terukur < 200ms vs worker 300ms.
+- `positiveLimit()` menyatukan 3 call site: default `advanced_search` 5 sesuai
+  dokumentasi, `null` → default, pecahan ditolak.
+- `isValidIsoDate()` menolak `2026-13-45` / `2026-02-30` yang diterima regex
+  upstream `parseTimeRange`.
+- `capPage()` membatasi array envelope (`items`, `links`, `uncertainty`,
+  `warnings`) ke 50 entri dan field string ke 1000 char.
+- Timeout akibat sisa `searchBudgetMs` tidak lagi memicu cooldown engine sehat
+  (`budgetLimited && timedOut` → lewati `markFail`).
+- `free_search_test` berhenti lebih awal saat caller abort.
+
+## Optimasi v1.2.1
+
+- `capString()` membatasi satu string ke `maxBodyChars`; dipakai ulang oleh
+  `capPage()` dan `capSearchResult()`. `advanced_search` tidak lagi loloskan
+  `content` besar; `x_search` menyertakan `truncated`. Terukur: 100000 char →
+  500 char pada `maxBodyChars: 500`.
+- Test pertama tidak lagi menyentuh jaringan: patch
+  `RoundRobinScheduler.prototype.search`, bukan provider. Override provider
+  tidak berpengaruh karena `execute()` memanggil scheduler langsung. Durasi
+  suite 15.7s → 0.94s (21 test).
+
 ## Aturan operasional
 
 - Node menyelesaikan modul dari **realpath**, jadi direktori plugin butuh
@@ -103,5 +134,5 @@ Gunakan `Object.keys(PLATFORMS)`.
 
 ```
 node --check lib/backends.js lib/scheduler.js lib/index.js
-node --test test/regression.test.mjs    # 19 tests
+node --test test/regression.test.mjs    # 29 tests
 ```

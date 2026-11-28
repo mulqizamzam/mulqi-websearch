@@ -61,24 +61,36 @@ async function loadPlugin() {
 /* ------------------------------------------------------------------ */
 
 test('advanced_search omits an absent content field instead of emitting undefined', async () => {
-  const mod = await loadPlugin()
-  const { ctx, registered } = fakeContext()
-  mod.apply(ctx, {})
-  assert.ok(registered.tools.length >= 5, 'plugin should register its tools')
+  const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
+  const original = RoundRobinScheduler.prototype.search
+  // Return a scheduler result WITHOUT `content`, which is exactly the shape
+  // that produced `content: undefined` and the runtime rejection. Patching here
+  // keeps the test offline; overriding the provider would not affect execute(),
+  // which calls the scheduler directly.
+  RoundRobinScheduler.prototype.search = async function () {
+    return {
+      result: { sources: [{ url: 'https://example.test/', title: 'x' }], truncated: false },
+      backend: 'fake',
+      attempts: [],
+    }
+  }
+  try {
+    const mod = await loadPlugin()
+    const { ctx, registered } = fakeContext()
+    mod.apply(ctx, {})
+    assert.ok(registered.tools.length >= 5, 'plugin should register its tools')
 
-  const advancedSearch = registered.tools.find((t) => t.name === 'advanced_search')
-  assert.ok(advancedSearch, 'advanced_search must be registered')
+    const advancedSearch = registered.tools.find((t) => t.name === 'advanced_search')
+    assert.ok(advancedSearch, 'advanced_search must be registered')
 
-  // Return a provider result WITHOUT `content`, which is exactly the shape
-  // that produced `content: undefined` and the runtime rejection.
-  const provider = registered.search[0]
-  provider.search = async () => ({ sources: [{ url: 'https://example.test/', title: 'x' }], truncated: false })
-
-  const value = await advancedSearch.execute({ query: 'anything' }, { signal: undefined })
-  const json = JSON.stringify(value)
-  assert.equal(json.includes('undefined'), false, 'serialized output must not contain the token undefined')
-  assert.doesNotThrow(() => JSON.parse(json), 'output must round-trip through JSON')
-  assert.equal('content' in value, false, 'an absent content field must be omitted, not set to undefined')
+    const value = await advancedSearch.execute({ query: 'anything' }, { signal: undefined })
+    const json = JSON.stringify(value)
+    assert.equal(json.includes('undefined'), false, 'serialized output must not contain the token undefined')
+    assert.doesNotThrow(() => JSON.parse(json), 'output must round-trip through JSON')
+    assert.equal('content' in value, false, 'an absent content field must be omitted, not set to undefined')
+  } finally {
+    RoundRobinScheduler.prototype.search = original
+  }
 })
 
 test('every registered tool declares output schema and render', async () => {
@@ -430,5 +442,228 @@ test('advanced_search rejects an unparseable timeRange before any network call',
   await assert.rejects(
     () => advancedSearch.execute({ query: 'x', timeRange: 'yesterday' }, { signal: undefined }),
     /invalid timeRange: yesterday/,
+  )
+})
+
+test('advanced_search caps generated content at maxBodyChars', async () => {
+  const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
+  const original = RoundRobinScheduler.prototype.search
+  RoundRobinScheduler.prototype.search = async function () {
+    return {
+      result: { content: 'C'.repeat(5_000), sources: [{ url: 'https://example.test/' }], truncated: false },
+      backend: 'fake',
+      attempts: [],
+    }
+  }
+  try {
+    const mod = await loadPlugin()
+    const { ctx, registered } = fakeContext()
+    mod.apply(ctx, { maxBodyChars: 100 })
+    const advancedSearch = registered.tools.find((tool) => tool.name === 'advanced_search')
+    const value = await advancedSearch.execute({ query: 'x' }, { signal: undefined })
+    assert.equal(value.content.length, 100, 'content must stop at maxBodyChars')
+    assert.equal(value.truncated, true, 'the content cut must be reported')
+  } finally {
+    RoundRobinScheduler.prototype.search = original
+  }
+})
+
+test('x_search caps the CLI envelope at maxBodyChars', async () => {
+  const mod = await loadPlugin()
+  const { ctx, registered } = fakeContext()
+  mod.apply(ctx, { maxBodyChars: 128 })
+  const cli = join(tmpdir(), 'mulqi-x-capped-' + process.pid + '.js')
+  writeFileSync(cli, 'process.stdout.write(JSON.stringify({results:[{summary:"X".repeat(100000),items:[{url:"https://a.test/"}],uncertainty:[]}]}))')
+  const previous = process.env.MODSEARCH_CLI
+  process.env.MODSEARCH_CLI = cli
+  try {
+    const xSearch = registered.tools.find((tool) => tool.name === 'x_search')
+    const value = await xSearch.execute({ query: 'q' }, { signal: undefined })
+    assert.equal(value.summary.length, 128)
+    assert.equal(value.truncated, true)
+    assert.equal(value.items.length, 1, 'structured items are preserved')
+  } finally {
+    if (previous === undefined) delete process.env.MODSEARCH_CLI
+    else process.env.MODSEARCH_CLI = previous
+    unlinkSync(cli)
+  }
+})
+
+/* ------------------------------------------------------------------ */
+/* Bug hunt — CLI envelopes, abort, and child output bounds            */
+/* ------------------------------------------------------------------ */
+
+test('CLI tools report a non-JSON envelope as an actionable error, not SyntaxError', async () => {
+  const mod = await loadPlugin()
+  const { ctx, registered } = fakeContext()
+  mod.apply(ctx, {})
+  const cli = join(tmpdir(), 'mulqi-badjson-' + process.pid + '.js')
+  writeFileSync(cli, 'process.stdout.write("NOT JSON AT ALL")')
+  const previous = process.env.MODSEARCH_CLI
+  process.env.MODSEARCH_CLI = cli
+  try {
+    for (const [tool, args, label] of [
+      ['read_page', { url: 'https://example.test/' }, 'modsearch read'],
+      ['x_search', { query: 'q' }, 'modsearch x'],
+    ]) {
+      await assert.rejects(
+        () => registered.tools.find((t) => t.name === tool).execute(args, { signal: undefined }),
+        (error) => error instanceof Error && error.constructor.name === 'Error'
+          && error.message.startsWith(label + ' produced no JSON:'),
+        tool + ' must not leak a raw SyntaxError',
+      )
+    }
+  } finally {
+    if (previous === undefined) delete process.env.MODSEARCH_CLI
+    else process.env.MODSEARCH_CLI = previous
+    unlinkSync(cli)
+  }
+})
+
+test('CLI child exceeding its output cap fails with an actionable message', async () => {
+  const mod = await loadPlugin()
+  const { ctx, registered } = fakeContext()
+  mod.apply(ctx, {})
+  const cli = join(tmpdir(), 'mulqi-bigout-' + process.pid + '.js')
+  writeFileSync(cli, 'process.stdout.write("Z".repeat(1200000))')
+  const previous = process.env.MODSEARCH_CLI
+  process.env.MODSEARCH_CLI = cli
+  try {
+    await assert.rejects(
+      () => registered.tools.find((t) => t.name === 'x_search').execute({ query: 'q' }, { signal: undefined }),
+      (error) => /modsearch x output exceeded 1000000 chars/.test(error.message),
+    )
+  } finally {
+    if (previous === undefined) delete process.env.MODSEARCH_CLI
+    else process.env.MODSEARCH_CLI = previous
+    unlinkSync(cli)
+  }
+})
+
+test('withAbortTimeout rejects promptly when the caller aborts and work ignores the signal', async () => {
+  const { withAbortTimeout } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
+  const controller = new AbortController()
+  const started = Date.now()
+  const settled = withAbortTimeout(
+    function () { return new Promise(function (resolve) { setTimeout(function () { resolve('late') }, 300) }) },
+    5_000,
+    'slow-work',
+    controller.signal,
+  )
+  controller.abort()
+  await assert.rejects(
+    () => settled,
+    (error) => error.code === 'MULQI_ABORTED' && /aborted/i.test(error.message),
+  )
+  assert.ok(Date.now() - started < 200, 'abort must settle the race before the worker finishes: ' + (Date.now() - started) + 'ms')
+})
+
+test('fetch provider honors an already-aborted signal without starting work', async () => {
+  const mod = await loadPlugin()
+  const { ctx, registered } = fakeContext()
+  mod.apply(ctx, { modsearchCli: '/nonexistent/mulqi-no-bridge.js' })
+  const controller = new AbortController()
+  controller.abort()
+  await assert.rejects(
+    () => registered.fetch[0].fetch({ url: 'https://example.test/' }, controller.signal),
+    (error) => error.code === 'MULQI_ABORTED',
+  )
+})
+
+test('advanced_search applies the documented default of 5 and rejects fractional limits', async () => {
+  const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
+  const original = RoundRobinScheduler.prototype.search
+  RoundRobinScheduler.prototype.search = async function () {
+    return {
+      result: { sources: Array.from({ length: 8 }, (_, index) => ({ url: 'https://example.test/' + index })), truncated: false },
+      backend: 'fake',
+      attempts: [],
+    }
+  }
+  try {
+    const mod = await loadPlugin()
+    const { ctx, registered } = fakeContext()
+    mod.apply(ctx, {})
+    const advancedSearch = registered.tools.find((tool) => tool.name === 'advanced_search')
+    const value = await advancedSearch.execute({ query: 'x' }, { signal: undefined })
+    assert.equal(value.sources.length, 5, 'default maxResults must be 5 as documented')
+    assert.equal(value.truncated, true, 'the default cut must be reported')
+    await assert.rejects(
+      () => advancedSearch.execute({ query: 'x', maxResults: 0.5 }, { signal: undefined }),
+      /result limit must be a positive number/,
+    )
+    const withNull = await advancedSearch.execute({ query: 'x', maxResults: null }, { signal: undefined })
+    assert.equal(withNull.sources.length, 5, 'null limit must fall back to the documented default')
+    for (const badDate of ['2026-13-45', '2026-02-30']) {
+      await assert.rejects(
+        () => advancedSearch.execute({ query: 'x', timeRange: badDate }, { signal: undefined }),
+        /invalid timeRange/,
+      )
+    }
+  } finally {
+    RoundRobinScheduler.prototype.search = original
+  }
+})
+
+test('a budget-limited timeout does not put a healthy engine into cooldown', async () => {
+  const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
+  const make = (id, delay) => ({
+    id, label: id, group: 'test', time: false, timeoutMs: 5_000,
+    run: async function () {
+      await new Promise(function (resolve) { setTimeout(resolve, delay) })
+      return { sources: [], truncated: false }
+    },
+  })
+  const scheduler = new RoundRobinScheduler(
+    [make('slow-a', 40), make('slow-b', 40), make('healthy', 40)],
+    { maxAttempts: 3, searchBudgetMs: 100, cooldownBaseMs: 60_000 },
+  )
+  await assert.rejects(() => scheduler.search({ query: 'q' }, {}, {}), (error) => error.code === 'MULQI_ALL_BACKENDS_FAILED')
+  const rows = scheduler.snapshot({})
+  assert.equal(rows.find((row) => row.id === 'healthy').coolingMs, 0, 'budget starvation must not cool a healthy engine')
+  assert.equal(rows.find((row) => row.id === 'slow-a').coolingMs, 0, 'zero results must not cool either')
+})
+
+test('capPage bounds envelope arrays and their string fields', async () => {
+  const mod = await loadPlugin()
+  const { ctx, registered } = fakeContext()
+  mod.apply(ctx, {})
+  const cli = join(tmpdir(), 'mulqi-arrays-' + process.pid + '.js')
+  const envelope = {
+    results: [{
+      summary: 's',
+      items: Array.from({ length: 60 }, (_, index) => ({ url: 'https://a.test/' + index, snippet: 'x'.repeat(2_000), index })),
+      uncertainty: Array.from({ length: 60 }, () => 'u'.repeat(2_000)),
+      status: 'ok',
+    }],
+  }
+  writeFileSync(cli, 'process.stdout.write(' + JSON.stringify(JSON.stringify(envelope)) + ')')
+  const previous = process.env.MODSEARCH_CLI
+  process.env.MODSEARCH_CLI = cli
+  try {
+    const value = await registered.tools.find((tool) => tool.name === 'x_search').execute({ query: 'q' }, { signal: undefined })
+    assert.equal(value.items.length, 50, 'items must be cut to 50')
+    assert.equal(value.items[0].snippet.length, 1_000, 'item text must be capped')
+    assert.equal(value.uncertainty.length, 50, 'uncertainty must be cut to 50')
+    assert.equal(value.truncated, true)
+  } finally {
+    if (previous === undefined) delete process.env.MODSEARCH_CLI
+    else process.env.MODSEARCH_CLI = previous
+    unlinkSync(cli)
+  }
+})
+
+test('free_search_test stops probing when the caller aborts', async () => {
+  const mod = await loadPlugin()
+  const { ctx, registered } = fakeContext()
+  mod.apply(ctx, {})
+  const controller = new AbortController()
+  controller.abort()
+  await assert.rejects(
+    () => registered.tools.find((tool) => tool.name === 'free_search_test').execute(
+      { engines: ['ddg', 'bing'] },
+      { signal: controller.signal },
+    ),
+    (error) => error.code === 'MULQI_ABORTED' && /probe aborted/.test(error.message),
   )
 })

@@ -24,7 +24,7 @@ The `ctx.web` seam itself has only two config keys:
 | `cooldownBaseMs` | number | 30000 | First failure cooldown; doubles per failure |
 | `cooldownMaxMs` | number | 600000 | Cooldown ceiling |
 | `fetchTimeoutMs` | number | 100000 | Fetch deadline; clamped to <= 115000 |
-| `maxBodyChars` | number | 200000 | Character cap for HTTP body and modsearch page content/summary |
+| `maxBodyChars` | number | 200000 | Character cap for HTTP body, search `content`, and modsearch page/X `summary` |
 | `region` | string | unset | Forwarded to DuckDuckGo HTML |
 | `lang` | string | unset | Forwarded to DuckDuckGo HTML, Bing, and `platform_search` |
 | `bingMarket` | string | unset | Forwarded to Bing |
@@ -77,7 +77,7 @@ A key-gated engine without a key is skipped locally: no network call, no cooldow
 - relative forms such as `12h`, `3d`, `2mo`, `1y`, with aliases `hour`/`hours`, `day`/`days`, `week`/`weeks`, `month`/`months`, `year`/`years`;
 - absolute dates `YYYY-MM-DD`.
 
-Invalid input returns `undefined`; `buildRequest()` rejects it with `invalid timeRange: <value>`. Engines marked `time: true` get the parsed range; others receive the query without a window. SearXNG maps days to `day` (<= 2), `week` (<= 14), `month` (<= 90), else `year`.
+Invalid input returns `undefined`; `buildRequest()` rejects it with `invalid timeRange: <value>`. The upstream regex accepts any `YYYY-MM-DD` shape, so `isValidIsoDate()` additionally rejects impossible dates such as `2026-13-45` and `2026-02-30`. Engines marked `time: true` get the parsed range; others receive the query without a window. SearXNG maps days to `day` (<= 2), `week` (<= 14), `month` (<= 90), else `year`.
 
 ## Modsearch CLI resolution
 
@@ -88,7 +88,7 @@ Invalid input returns `undefined`; `buildRequest()` rejects it with `invalid tim
 3. `require.resolve('@liustack/modsearch')` from this plugin's own module graph
 4. `<package dir>/dist/main.js` from the resolved `@liustack/modsearch/package.json`
 
-With none present, modsearch engines fail with `modsearch CLI not configured: set modsearchCli or MODSEARCH_CLI`. There is no hardcoded host path in v1.2.0. The CLI child is killed after 70000ms, or immediately if stdout/stderr exceeds 1000000 characters.
+With none present, modsearch engines fail with `modsearch CLI not configured: set modsearchCli or MODSEARCH_CLI`. There is no hardcoded host path in v1.2.1. The CLI child is killed after 70000ms, or immediately if stdout/stderr exceeds 1000000 characters.
 
 ## SearXNG
 

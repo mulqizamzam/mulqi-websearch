@@ -70,7 +70,7 @@ Valid platforms: `github`, `v2ex`, `bilibili`, `reddit`, `hn`, `stackoverflow`, 
 x_search query:"DeepSeek Harness" max_results:8
 ```
 
-Uses the modsearch CLI bridge. Requires a resolvable modsearch CLI; see [Configuration](CONFIGURATION.md#modsearch-cli-resolution). Returns `summary`, `items[]`, `uncertainty[]`, and `status` (`ok` or `degraded`).
+Uses the modsearch CLI bridge. Requires a resolvable modsearch CLI; see [Configuration](CONFIGURATION.md#modsearch-cli-resolution). Returns `summary`, `items[]`, `uncertainty[]`, `status` (`ok` or `degraded`), and `truncated`. `summary` is capped at `maxBodyChars`; `items[]` are preserved.
 
 ## Typical first-run outcome
 

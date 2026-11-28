@@ -1,6 +1,6 @@
 # API Reference
 
-Reflects the actual exports, providers, and tools at v1.2.0.
+Reflects the actual exports, providers, and tools at v1.2.1.
 
 ## Module exports
 
@@ -14,7 +14,7 @@ From `lib/index.js`:
 | `SEARCH_PROVIDER_ID` | string | `'mulqi-websearch'` |
 | `FETCH_PROVIDER_ID` | string | `'mulqi-fetch'` |
 
-From `lib/backends.js` (used by tests and advanced integrations): `BACKENDS`, `BACKEND_IDS`, `PLATFORMS`, `normalizeResult`, `parseTimeRange`, `searchPlatform`, `searxngSearch`, `classifySearxngResponse`, `modsearchReadPage`, `modsearchXSearch`, `DEFAULT_MODSEARCH_CLI` is **no longer exported** in v1.2.0. From `lib/scheduler.js`: `RoundRobinScheduler`, `withAbortTimeout`.
+From `lib/backends.js` (used by tests and advanced integrations): `BACKENDS`, `BACKEND_IDS`, `PLATFORMS`, `normalizeResult`, `parseTimeRange`, `searchPlatform`, `searxngSearch`, `classifySearxngResponse`, `modsearchReadPage`, `modsearchXSearch`, `DEFAULT_MODSEARCH_CLI` is **no longer exported** (removed in v1.2.0). From `lib/scheduler.js`: `RoundRobinScheduler`, `withAbortTimeout`.
 
 ## Provider contracts
 
@@ -34,7 +34,7 @@ Both registered providers implement `available()` as `() => true`.
 | Field | Required | Plugin behavior |
 |---|---|---|
 | `query` | yes | String; passed to engines unchanged |
-| `maxResults` | no | `capSources()` truncates `sources[]` to this bound and sets `truncated: true` |
+| `maxResults` | no | Defaults to 5; capped to 10; fractional or zero rejected with `result limit must be a positive number`; `null` falls back to 5 |
 | `llmProvider` | no | Accepted by the seam; ignored by this provider |
 
 `timeRange` and `engine` are **tool-level** arguments handled by `buildRequest()` in `advanced_search`. A direct `ctx.web.search()` call does not go through `buildRequest()`, so those two fields are not applied on that path.
@@ -49,7 +49,7 @@ Returns `WebSearchResult`:
 }
 ```
 
-`normalizeResult()` keeps only sources with a non-empty string `url` and includes `content` only when it is a non-empty trimmed string. An empty `sources[]` is a valid outcome at that layer; the scheduler turns all-empty runs into `MULQI_NO_RESULTS`.
+`capSearchResult()` caps `sources[]` to `maxResults` and generated `content` to `maxBodyChars`; either cut sets `truncated: true`. `normalizeResult()` keeps only sources with a non-empty string `url`.
 
 ### Fetch provider `mulqi-fetch`
 
@@ -103,7 +103,7 @@ All five tools declare `timeoutMs: 120000`, `isConcurrencySafe: true`, and `outp
 | `timeRange` | string | no | `day`/`week`/`month`/`year`, `12h`/`3d`/`2mo`/`1y`, or `YYYY-MM-DD`; invalid rejected |
 | `engine` | string | no | Enum of all 15 backend ids |
 
-Output: `ok`, `backend`, `content?`, `sources[]`, `truncated`, `attempts[]`. Failed attempts include `backend`, `ok: false`, `ms`, `error`; empty attempts add `empty: true`.
+Output: `ok`, `backend`, `content?`, `sources[]`, `truncated`, `attempts[]`. Failed attempts include `backend`, `ok: false`, `ms`, `error`, and `budgetLimited` when the engine was cut short by the scheduler's wall budget; empty attempts add `empty: true`. A `budgetLimited` timeout does not start a cooldown.
 
 ### `free_search_test`
 
@@ -131,7 +131,7 @@ Output: `ok`, `platform`, `backend` (`platform:<id>`), `sources[]`, `truncated`.
 | `query` | string | yes | Trimmed |
 | `max_results` | number | no | Default 8 |
 
-Output: `summary`, `items[]`, `uncertainty[]`, `status` (`ok` or `degraded`).
+Output: `summary`, `items[]`, `uncertainty[]`, `status` (`ok` or `degraded`), `truncated`. `summary` is capped at `maxBodyChars`; `items[]` are preserved as structured objects but cut to 50 entries with each string field capped at 1000 characters. `truncated` reports any cut.
 
 ### `read_page`
 
@@ -140,7 +140,7 @@ Output: `summary`, `items[]`, `uncertainty[]`, `status` (`ok` or `degraded`).
 | `url` | string | yes | Must match `/^https?:\/\//i` |
 | `query` | string | no | Focuses the reading |
 
-Output: `summary`, `content`, `links[]`, `uncertainty[]`, `warnings[]`, `truncated`. `content` and `summary` are capped at `maxBodyChars`.
+Output: `summary`, `content`, `links[]`, `uncertainty[]`, `warnings[]`, `truncated`. `content` and `summary` are capped at `maxBodyChars`; the three arrays are cut to 50 entries with each string field capped at 1000 characters. Assertions that the result round-trips through JSON are in the regression suite.
 
 ## Error codes
 
@@ -154,7 +154,7 @@ Errors thrown by `RoundRobinScheduler.search()` carry a `code` property:
 | `MULQI_NO_RESULTS` | Every attempted engine returned a valid zero-result answer |
 | `MULQI_ALL_BACKENDS_FAILED` | Every attempted engine threw |
 
-Additional thrown messages: `invalid timeRange: <value>`, `query is required`, `platform must be one of: ...`, `read_page needs an http(s) url`, `x_search needs a non-empty query`, `unsupported URL scheme: <scheme>`, `modsearch CLI not configured: set modsearchCli or MODSEARCH_CLI`, `mulqi-fetch could not retrieve <url> - <failures>`, and `<label> timed out after <ms>ms`.
+Additional thrown messages: `invalid timeRange: <value>` (including impossible dates such as `2026-02-30`), `query is required`, `result limit must be a positive number`, `platform must be one of: ...`, `read_page needs an http(s) url`, `x_search needs a non-empty query`, `unsupported URL scheme: <scheme>`, `modsearch CLI not configured: set modsearchCli or MODSEARCH_CLI`, `modsearch ... produced no JSON: ...`, `modsearch ... output exceeded 1000000 chars`, `mulqi-fetch could not retrieve <url> - <failures>`, and `<label> timed out after <ms>ms`.
 
 ## Platform ids
 

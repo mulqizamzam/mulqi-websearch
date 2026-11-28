@@ -87,4 +87,4 @@ A tool result contained `undefined` or a non-finite number. `clean()` in `lib/in
 
 ## Truncation looks wrong
 
-`truncated: true` means `sources[]` was cut to `maxResults` (search) or the body/envelope was cut at `maxBodyChars` (fetch / `read_page`). `readCapped()` reads one chunk past an exact cap so a body ending precisely at the limit is still reported as truncated.
+`truncated: true` means `sources[]` was cut to `maxResults`, generated `content` / a `summary` was cut to `maxBodyChars`, an envelope array exceeded 50 items or a field exceeded 1000 characters, or the HTTP body had more data after the cap. A body that ends exactly at the cap reports `truncated: false` because nothing was discarded. A 100000-character search or X summary at `maxBodyChars: 500` returns 500 characters with `truncated: true`.

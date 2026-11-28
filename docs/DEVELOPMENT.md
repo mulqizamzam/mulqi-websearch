@@ -31,7 +31,7 @@ node --check lib/backends.js lib/scheduler.js lib/index.js
 node --test test/regression.test.mjs
 ```
 
-At v1.2.0 the suite reports 19 tests, 0 failures. It uses only `node:assert`, `node:http`, `node:test`, and temporary files — no test framework or new dependency.
+At v1.2.1 the suite reports 29 tests, 0 failures, in about 1.5 seconds. It uses only `node:assert`, `node:http`, `node:test`, and temporary files — no test framework or new dependency. The first search test patches `RoundRobinScheduler.prototype.search` so the suite stays offline; overriding the provider does not work because `advanced_search.execute()` calls the scheduler directly.
 
 ## What the tests lock
 

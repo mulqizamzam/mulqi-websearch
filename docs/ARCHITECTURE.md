@@ -1,6 +1,6 @@
 # Architecture
 
-Describes the implementation at v1.2.0. Every path and constant below is read from source.
+Describes the implementation at v1.2.1. Every path and constant below is read from source.
 
 ## Components
 
@@ -44,8 +44,8 @@ Ten search engines are reused from `dsh-free-search`: `searchBing`, `searchDdgHt
    - deduplicate by id and cut at `maxAttempts`.
 4. `RoundRobinScheduler.search()` (`lib/scheduler.js:163`) computes `deadline = Date.now() + searchBudgetMs`, then walks the queue. Each attempt is run through `withAbortTimeout()` with `min(backend.timeoutMs, remainingBudget)`.
 5. `normalizeResult()` filters sources to those with a non-empty `url` string, maps `url`/`title`/`snippet`/`publishedAt`, and includes `content` only when it is a non-empty trimmed string.
-6. A non-empty result marks the engine healthy and returns. An empty result is recorded as `empty: true`, does **not** start a cooldown, and the walk continues. A thrown error marks failure and starts cooldown.
-7. `capSources()` applies the `maxResults` bound to the seam result; the provider returns `WebSearchResult`.
+6. A non-empty result marks the engine healthy and returns. An empty result is recorded as `empty: true`, does **not** start a cooldown, and the walk continues. A thrown error marks failure and starts cooldown, **except** when the timeout was cut short by the scheduler's remaining wall budget (`budgetLimited && timedOut`): that is a scheduler constraint, not an engine fault, so no cooldown is applied.
+7. `capSources()` applies the `maxResults` bound to `sources[]`; `capString()` caps generated `content` to `maxBodyChars`. Either cut sets `truncated: true`. The provider returns `WebSearchResult`.
 
 ## Cooldown
 
@@ -63,10 +63,12 @@ Ten search engines are reused from `dsh-free-search`: `searchBing`, `searchDdgHt
 | Probe run | `TEST_BUDGET_MS` 90000ms, per-engine `min(timeoutMs, 25000ms, remaining)` | `lib/index.js:43,47,387,402` |
 | Fetch deadline | `fetchTimeoutMs`, default 100000ms, clamped <= 115000ms | `lib/index.js:42,215` |
 | Fetch body | `maxBodyChars`, default 200000 chars, stream cut at cap | `lib/index.js:40,90` |
+| Search content / X summary | `maxBodyChars` via `capString()` | `lib/index.js:150` |
+| Envelope arrays | 50 items, 1000 chars per string field | `lib/index.js:179` |
 | CLI child output | 1000000 chars per stdout/stderr; kill on exceed | `lib/backends.js:45,66` |
 | CLI child lifetime | `SIGKILL` after 70000ms | `lib/backends.js:76` |
 
-`withAbortTimeout()` matters: a bare `Promise.race` would let a timed-out engine keep its socket or child process alive while the ring moved on. The helper wires the caller's signal into a local controller and aborts on timeout.
+`withAbortTimeout()` matters: a bare `Promise.race` would let a timed-out engine keep its socket or child process alive while the ring moved on. The helper wires the caller's signal into a local controller, aborts on timeout, and also rejects immediately when the caller aborts — even if the worker ignores its signal.
 
 ## Fetch path
 
