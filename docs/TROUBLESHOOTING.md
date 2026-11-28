@@ -85,6 +85,10 @@ A tool result contained `undefined` or a non-finite number. `clean()` in `lib/in
 
 `dsh-tools` calls `render(args, value)`. A renderer declared as `render(value)` receives the arguments in that position. All five renderers in this plugin take `(_args, value)`; a regression test locks this.
 
+## `FETCH_*` errors
+
+`FETCH_HOST_DENIED`, `FETCH_PORT_DENIED`, `FETCH_SCHEME_DENIED`, `FETCH_DNS_FAILED`, `FETCH_REDIRECT_DENIED`, and `FETCH_REDIRECT_LOOP` come from `lib/net-policy.js`. The target is private, non-resolving, uses a disallowed port/scheme, or redirects to one of those. These errors are fatal: the CLI fallback is deliberately skipped. For local development, set `networkPolicy.allowPrivateHosts: true` or list the exact host in `networkPolicy.allowHosts`. Redirects followed inside the modsearch CLI cannot be validated by this plugin.
+
 ## Truncation looks wrong
 
 `truncated: true` means `sources[]` was cut to `maxResults`, generated `content` / a `summary` was cut to `maxBodyChars`, an envelope array exceeded 50 items or a field exceeded 1000 characters, or the HTTP body had more data after the cap. A body that ends exactly at the cap reports `truncated: false` because nothing was discarded. A 100000-character search or X summary at `maxBodyChars: 500` returns 500 characters with `truncated: true`.

@@ -4,7 +4,7 @@ One DeepSeek Harness (DSH) `ctx.web` plugin that replaces four bundles: `dsh-fre
 
 Those four each registered a provider with the same seam. The seam selects one id, so the rest sat idle. This plugin registers **one search provider** and **one fetch provider** that front every backend behind a round-robin ring with bounded fallback.
 
-**Current version:** 1.2.1 · **License:** MIT · **Runtime:** Node >= 20 · **Package:** ESM
+**Current version:** 1.2.2 · **License:** MIT · **Runtime:** Node >= 20 · **Package:** ESM
 
 ## Providers
 
@@ -45,7 +45,7 @@ Internal working notes remain in [NOTES.md](NOTES.md).
 
 ## Verification status
 
-At v1.2.1, `npm run verify` passed 32 tests, 0 failures, in about 1.4 seconds. Live probes on this host: Exa MCP search returned 3 sources in 604ms; `example.com` fetch returned status 200 with a 500-character capped body and `truncated: true`; a 100000-character search summary and a 100000-character X summary were both capped to 500 characters with `truncated: true`. Run your own checks after installation — see [Quick Start](docs/QUICKSTART.md).
+At v1.2.2, `npm run verify` passed 40 tests, 0 failures, in about 1.5 seconds. Live probes on this host: Exa MCP search returned 3 sources in 604ms; `example.com` fetch returned status 200 with a 500-character capped body and `truncated: true`; a 100000-character search summary and a 100000-character X summary were both capped to 500 characters with `truncated: true`. Run your own checks after installation — see [Quick Start](docs/QUICKSTART.md).
 
 ## Repository
 

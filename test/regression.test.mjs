@@ -12,7 +12,7 @@
  * Run with:  node --test test/
  */
 import assert from 'node:assert/strict'
-import { writeFileSync, unlinkSync } from 'node:fs'
+import { existsSync, writeFileSync, unlinkSync } from 'node:fs'
 import http from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -305,7 +305,7 @@ test('scheduler stops a hung ring at its whole-search budget', async () => {
 test('fetch provider caps the body before buffering the whole response', async () => {
   const mod = await loadPlugin()
   const { ctx, registered } = fakeContext()
-  mod.apply(ctx, { maxBodyChars: 128 })
+  mod.apply(ctx, { maxBodyChars: 128, networkPolicy: { allowPrivateHosts: true } })
 
   const server = http.createServer(function (_req, res) {
     res.writeHead(200, { 'content-type': 'text/plain' })
@@ -337,13 +337,13 @@ test('fetch provider rejects a non-http scheme without a network call', async ()
 test('modsearch CLI path honors the MODSEARCH_CLI env override', async () => {
   const mod = await loadPlugin()
   const { ctx, registered } = fakeContext()
-  mod.apply(ctx, {})
+  mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true } })
   const previous = process.env.MODSEARCH_CLI
   process.env.MODSEARCH_CLI = '/nonexistent/mulqi-modsearch-env.js'
   try {
     const readPage = registered.tools.find((tool) => tool.name === 'read_page')
     await assert.rejects(
-      () => readPage.execute({ url: 'https://example.test/' }, { signal: undefined }),
+      () => readPage.execute({ url: 'http://127.0.0.1:1/' }, { signal: undefined }),
       /\/nonexistent\/mulqi-modsearch-env\.js/,
     )
   } finally {
@@ -355,14 +355,14 @@ test('modsearch CLI path honors the MODSEARCH_CLI env override', async () => {
 test('read_page caps the CLI envelope at maxBodyChars', async () => {
   const mod = await loadPlugin()
   const { ctx, registered } = fakeContext()
-  mod.apply(ctx, { maxBodyChars: 64 })
+  mod.apply(ctx, { maxBodyChars: 64, networkPolicy: { allowPrivateHosts: true } })
   const cli = join(tmpdir(), 'mulqi-fake-modsearch-' + process.pid + '.js')
   writeFileSync(cli, 'process.stdout.write(JSON.stringify({results:[{summary:"S".repeat(200),content:"C".repeat(500),links:[]}]}))')
   const previous = process.env.MODSEARCH_CLI
   process.env.MODSEARCH_CLI = cli
   try {
     const readPage = registered.tools.find((tool) => tool.name === 'read_page')
-    const page = await readPage.execute({ url: 'https://example.test/' }, { signal: undefined })
+    const page = await readPage.execute({ url: 'http://127.0.0.1:1/' }, { signal: undefined })
     assert.equal(page.content.length, 64)
     assert.equal(page.summary.length, 64)
     assert.equal(page.truncated, true)
@@ -376,7 +376,7 @@ test('read_page caps the CLI envelope at maxBodyChars', async () => {
 test('fetch marks truncation when the body ends exactly at the cap', async () => {
   const mod = await loadPlugin()
   const { ctx, registered } = fakeContext()
-  mod.apply(ctx, { maxBodyChars: 4 })
+  mod.apply(ctx, { maxBodyChars: 4, networkPolicy: { allowPrivateHosts: true } })
   const server = http.createServer(function (_req, res) {
     res.writeHead(200, { 'content-type': 'text/plain' })
     res.write('abcd')
@@ -396,7 +396,11 @@ test('fetch marks truncation when the body ends exactly at the cap', async () =>
 test('fetch provider aborts a stalled response at its own deadline', async () => {
   const mod = await loadPlugin()
   const { ctx, registered } = fakeContext()
-  mod.apply(ctx, { fetchTimeoutMs: 100, modsearchCli: '/nonexistent/mulqi-no-bridge.js' })
+  mod.apply(ctx, {
+    fetchTimeoutMs: 100,
+    modsearchCli: '/nonexistent/mulqi-no-bridge.js',
+    networkPolicy: { allowPrivateHosts: true },
+  })
   const server = http.createServer(function () { /* never answers */ })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const started = Date.now()
@@ -496,14 +500,14 @@ test('x_search caps the CLI envelope at maxBodyChars', async () => {
 test('CLI tools report a non-JSON envelope as an actionable error, not SyntaxError', async () => {
   const mod = await loadPlugin()
   const { ctx, registered } = fakeContext()
-  mod.apply(ctx, {})
+  mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true } })
   const cli = join(tmpdir(), 'mulqi-badjson-' + process.pid + '.js')
   writeFileSync(cli, 'process.stdout.write("NOT JSON AT ALL")')
   const previous = process.env.MODSEARCH_CLI
   process.env.MODSEARCH_CLI = cli
   try {
     for (const [tool, args, label] of [
-      ['read_page', { url: 'https://example.test/' }, 'modsearch read'],
+      ['read_page', { url: 'http://127.0.0.1:1/' }, 'modsearch read'],
       ['x_search', { query: 'q' }, 'modsearch x'],
     ]) {
       await assert.rejects(
@@ -701,12 +705,11 @@ test('CLI error fragments redact API keys and Bearer tokens', async () => {
 test('a failing CLI cannot echo a configured key into a tool error', async () => {
   const mod = await loadPlugin()
   const { ctx, registered } = fakeContext()
-  mod.apply(ctx, {})
   const secret = 'echoed-key-marker-123'
-  const previous = process.env.TAVILY_API_KEY
-  process.env.TAVILY_API_KEY = secret
+  mod.apply(ctx, { keys: { TAVILY_API_KEY: secret } })
   const cli = join(tmpdir(), 'mulqi-secreterror-' + process.pid + '.js')
-  writeFileSync(cli, 'process.stderr.write("leak:" + process.env.TAVILY_API_KEY); process.exit(7)')
+  writeFileSync(cli, 'process.stderr.write("leak:' + secret + '"); process.exit(7)')
+  const previous = process.env.MODSEARCH_CLI
   process.env.MODSEARCH_CLI = cli
   try {
     await assert.rejects(
@@ -714,9 +717,137 @@ test('a failing CLI cannot echo a configured key into a tool error', async () =>
       (error) => !error.message.includes(secret) && error.message.includes('[redacted]'),
     )
   } finally {
+    if (previous === undefined) delete process.env.MODSEARCH_CLI
+    else process.env.MODSEARCH_CLI = previous
+    unlinkSync(cli)
+  }
+})
+
+test('child CLI does not inherit API keys from process env', async () => {
+  const backends = await import(new URL('../lib/backends.js', import.meta.url).href)
+  const previous = process.env.TAVILY_API_KEY
+  process.env.TAVILY_API_KEY = 'must-not-reach-child'
+  try {
+    const env = backends.buildChildEnv({ options: {} })
+    assert.equal(env.TAVILY_API_KEY, undefined)
+    assert.equal(Object.values(env).some((value) => String(value).includes('must-not-reach-child')), false)
+  } finally {
     if (previous === undefined) delete process.env.TAVILY_API_KEY
     else process.env.TAVILY_API_KEY = previous
-    delete process.env.MODSEARCH_CLI
-    unlinkSync(cli)
+  }
+})
+
+/* ------------------------------------------------------------------ */
+/* Agreed security design — SSRF guard and redirect policy             */
+/* ------------------------------------------------------------------ */
+
+const netPolicy = await import(new URL('../lib/net-policy.js', import.meta.url).href)
+
+const fakeResponse = (status, location) => ({
+  status,
+  headers: { get: (name) => name.toLowerCase() === 'location' ? (location ?? null) : null },
+  body: { cancel() {} },
+})
+
+test('net policy rejects private literals, localhost dot and mapped IPv6', async () => {
+  for (const url of ['http://127.0.0.1/', 'http://2130706433/', 'http://localhost./', 'http://[::ffff:7f00:1]/']) {
+    await assert.rejects(
+      () => netPolicy.assertPublicUrl(url, {}, async () => [{ address: '93.184.216.34', family: 4 }]),
+      (error) => error.code === 'FETCH_HOST_DENIED',
+      url + ' must be denied',
+    )
+  }
+})
+
+test('net policy accepts an exact allowHosts entry even when it resolves privately', async () => {
+  const url = await netPolicy.assertPublicUrl(
+    'http://dev.internal.test/',
+    { allowHosts: ['DEV.INTERNAL.TEST.'] },
+    async () => [{ address: '127.0.0.1', family: 4 }],
+  )
+  assert.equal(url.hostname, 'dev.internal.test')
+})
+
+test('net policy reports DNS failure with a code', async () => {
+  await assert.rejects(
+    () => netPolicy.assertPublicUrl('http://gone.test/', {}, async () => { throw new Error('ENOTFOUND') }),
+    (error) => error.code === 'FETCH_DNS_FAILED',
+  )
+})
+
+test('fetchPublic denies a redirect to a private host', async () => {
+  const calls = []
+  const fakeFetch = async (url) => {
+    calls.push(url)
+    return fakeResponse(302, 'http://127.0.0.1/')
+  }
+  await assert.rejects(
+    () => netPolicy.fetchPublic(
+      'https://public.test/start',
+      {},
+      {},
+      undefined,
+      fakeFetch,
+      async () => [{ address: '93.184.216.34', family: 4 }],
+    ),
+    (error) => error.code === 'FETCH_HOST_DENIED',
+  )
+  assert.equal(calls.length, 1, 'the private target must never be fetched')
+})
+
+test('fetchPublic stops a redirect loop', async () => {
+  const fakeFetch = async () => fakeResponse(302, '/self')
+  await assert.rejects(
+    () => netPolicy.fetchPublic(
+      'https://public.test/self',
+      {},
+      {},
+      undefined,
+      fakeFetch,
+      async () => [{ address: '93.184.216.34', family: 4 }],
+    ),
+    (error) => error.code === 'FETCH_REDIRECT_LOOP',
+  )
+})
+
+test('a fetch policy error is fatal and never falls back to the CLI', async () => {
+  const mod = await loadPlugin()
+  const { ctx, registered } = fakeContext()
+  const marker = join(tmpdir(), 'mulqi-no-fallback-' + process.pid + '.txt')
+  const cli = join(tmpdir(), 'mulqi-no-fallback-' + process.pid + '.js')
+  writeFileSync(cli, 'require("node:fs").writeFileSync(process.argv[1], "called"); process.stdout.write(JSON.stringify({results:[{summary:"x"}]}))')
+  mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, modsearchCli: cli })
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => {
+    const error = new Error('synthetic dns failure')
+    error.code = 'FETCH_DNS_FAILED'
+    throw error
+  }
+  try {
+    await assert.rejects(
+      () => registered.fetch[0].fetch({ url: 'http://127.0.0.1:1/' }, undefined),
+      (error) => error.code === 'FETCH_DNS_FAILED',
+    )
+    assert.equal(existsSync(marker), false, 'CLI fallback must not run after a policy error')
+  } finally {
+    globalThis.fetch = originalFetch
+    if (existsSync(cli)) unlinkSync(cli)
+  }
+})
+
+test('child env allowlist adds only declared variables and blocks loader hooks', async () => {
+  const backends = await import(new URL('../lib/backends.js', import.meta.url).href)
+  const previous = { CUSTOM_X: process.env.CUSTOM_X, NODE_OPTIONS: process.env.NODE_OPTIONS }
+  process.env.CUSTOM_X = 'allowed-value'
+  process.env.NODE_OPTIONS = '--require /tmp/evil.js'
+  try {
+    const env = backends.buildChildEnv({ options: { childEnvAllowlist: ['CUSTOM_X', 'NODE_OPTIONS'] } })
+    assert.equal(env.CUSTOM_X, 'allowed-value')
+    assert.equal(env.NODE_OPTIONS, undefined)
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
   }
 })

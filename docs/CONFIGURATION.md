@@ -32,6 +32,8 @@ The `ctx.web` seam itself has only two config keys:
 | `searxngInstances` | string[] | unset | Base URLs for the SearXNG JSON API walker |
 | `modsearchCli` | string | unset | Path to the modsearch CLI entry |
 | `keys` | object | unset | API key overrides; see below |
+| `networkPolicy` | object | `{}` | Public-host/DNS/redirect policy for fetch targets; see below |
+| `childEnvAllowlist` | string[] | unset | Extra environment names passed to the modsearch CLI child; see below |
 
 Full example:
 
@@ -50,6 +52,12 @@ Full example:
     safeSearch: moderate
     modsearchCli: /path/to/modsearch/dist/main.js
     searxngInstances: ["https://your-searxng.example"]
+    networkPolicy:
+      allowPrivateHosts: false
+      allowHosts: []
+      allowPorts: []
+      maxRedirects: 5
+    childEnvAllowlist: []
     keys:
       TAVILY_API_KEY: "..."
 ```
@@ -78,6 +86,23 @@ A key-gated engine without a key is skipped locally: no network call, no cooldow
 - absolute dates `YYYY-MM-DD`.
 
 Invalid input returns `undefined`; `buildRequest()` rejects it with `invalid timeRange: <value>`. The upstream regex accepts any `YYYY-MM-DD` shape, so `isValidIsoDate()` additionally rejects impossible dates such as `2026-13-45` and `2026-02-30`. Engines marked `time: true` get the parsed range; others receive the query without a window. SearXNG maps days to `day` (<= 2), `week` (<= 14), `month` (<= 90), else `year`.
+
+## Network policy
+
+`networkPolicy` applies to `mulqi-fetch` and `read_page`, not to search engines:
+
+| Key | Default | Effect |
+|---|---|---|
+| `allowPrivateHosts` | `false` | When true, skip the public-host/port checks. Intended for local tests only. |
+| `allowHosts` | `[]` | Exact host names (case- and trailing-dot-normalized) exempt from the private check. |
+| `allowPorts` | `[]` | Extra ports allowed besides 80 and 443. |
+| `maxRedirects` | `5` | Maximum validated manual redirect hops. |
+
+Refusals carry `FETCH_SCHEME_DENIED`, `FETCH_HOST_DENIED`, `FETCH_PORT_DENIED`, `FETCH_DNS_FAILED`, `FETCH_REDIRECT_DENIED`, or `FETCH_REDIRECT_LOOP`. These errors are fatal: no CLI fallback runs after one. The guard checks every DNS answer, including IPv4-mapped IPv6 addresses. Redirect handling is manual so a public URL cannot bounce to a private one. Redirects followed **inside** the modsearch CLI cannot be observed by the plugin.
+
+## Child process environment
+
+`buildChildEnv()` passes only `PATH`, `HOME`, `TMPDIR`, `TEMP`, `TMP`, `LANG`, `LC_ALL`, common proxy variables, and names listed in `childEnvAllowlist`. `NODE_OPTIONS`, `LD_PRELOAD`, and `NODE_EXTRA_CA_CERTS` are always rejected. No API key from `process.env` or `config.keys` reaches the CLI unless explicitly allowlisted. Error fragments from the CLI are still passed through `redactSecrets()`.
 
 ## Modsearch CLI resolution
 

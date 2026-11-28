@@ -91,6 +91,21 @@ Gunakan `Object.keys(PLATFORMS)`.
   sinyal itu. Tool plugin sendiri punya `timeoutMs` 120s, jadi budget internal
   100s memberi ruang sebelum deadline tool.
 
+## Security design v1.2.2
+
+- `lib/net-policy.js`: `assertPublicUrl()` menolak scheme/userinfo, host privat,
+  `localhost` / `localhost.`, IPv4-mapped (`::ffff:7f00:1`), dan hostname yang
+  salah satu jawaban DNS-nya privat. `fetchPublic()` memakai `redirect:'manual'`,
+  validasi tiap hop, `seen` Set untuk loop, dan membatalkan bodyredirect.
+  Resolver/fetch injectable untuk test tanpa jaringan.
+- `retrievePage()` melempar ulang semua error `FETCH_*`; tidak ada fallback CLI
+  setelah penolakan kebijakan. `read_page` memvalidasi URL sebelum spawn CLI.
+- `buildChildEnv()` mengirim child hanya env allowlist + proxy + opsi eksplisit.
+  `NODE_OPTIONS`, `LD_PRELOAD`, `NODE_EXTRA_CA_CERTS` diblokir absolut. Tidak ada
+  API key dari `process.env` / `config.keys` yang masuk child.
+-`redactSecrets()` kini menerima nilai `config.keys` lewat `ctx.keys`.
+- Residu: DNS rebinding tanpa pin IP, dan redirect internal di dalam CLI modsearch.
+
 ## Modernisasi v1.2.1 (belum di-commit)
 
 - Peer dependency DSH tidak lagi memakai `>=0.1.x-rc` yang ditolak semver untuk
@@ -147,5 +162,5 @@ Gunakan `Object.keys(PLATFORMS)`.
 
 ```
 node --check lib/backends.js lib/scheduler.js lib/index.js
-node --test test/regression.test.mjs    # 32 tests
+node --test test/regression.test.mjs    # 40 tests
 ```

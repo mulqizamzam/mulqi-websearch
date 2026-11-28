@@ -1,6 +1,6 @@
 # API Reference
 
-Reflects the actual exports, providers, and tools at v1.2.1.
+Reflects the actual exports, providers, and tools at v1.2.2.
 
 ## Module exports
 
@@ -14,7 +14,7 @@ From `lib/index.js`:
 | `SEARCH_PROVIDER_ID` | string | `'mulqi-websearch'` |
 | `FETCH_PROVIDER_ID` | string | `'mulqi-fetch'` |
 
-From `lib/backends.js` (used by tests and advanced integrations): `BACKENDS`, `BACKEND_IDS`, `PLATFORMS`, `KEY_NAMES`, `normalizeResult`, `redactSecrets`, `parseTimeRange`, `searchPlatform`, `searxngSearch`, `classifySearxngResponse`, `modsearchReadPage`, `modsearchXSearch`. `KEY_NAMES` is the single source of truth for key-gated engines; `lib/index.js` re-exports it. `DEFAULT_MODSEARCH_CLI` is **no longer exported** (removed in v1.2.0). From `lib/scheduler.js`: `RoundRobinScheduler`, `withAbortTimeout`.
+From `lib/backends.js` (used by tests and advanced integrations): `BACKENDS`, `BACKEND_IDS`, `PLATFORMS`, `KEY_NAMES`, `normalizeResult`, `redactSecrets`, `parseTimeRange`, `searchPlatform`, `searxngSearch`, `classifySearxngResponse`, `modsearchReadPage`, `modsearchXSearch`. `KEY_NAMES` is the single source of truth for key-gated engines; `lib/index.js` re-exports it. `DEFAULT_MODSEARCH_CLI` is **no longer exported** (removed in v1.2.0). From `lib/scheduler.js`: `RoundRobinScheduler`, `withAbortTimeout`. From `lib/net-policy.js`: `assertPublicUrl`, `fetchPublic`, `isPrivateAddress`, `normalizeHost` — all accept injected resolver/fetch for offline tests.
 
 ## Provider contracts
 
@@ -154,7 +154,7 @@ Errors thrown by `RoundRobinScheduler.search()` carry a `code` property:
 | `MULQI_NO_RESULTS` | Every attempted engine returned a valid zero-result answer |
 | `MULQI_ALL_BACKENDS_FAILED` | Every attempted engine threw |
 
-Additional thrown messages: `invalid timeRange: <value>` (including impossible dates such as `2026-02-30`), `query is required`, `result limit must be a positive number`, `platform must be one of: ...`, `read_page needs an http(s) url`, `x_search needs a non-empty query`, `unsupported URL scheme: <scheme>`, `modsearch CLI not configured: set modsearchCli or MODSEARCH_CLI`, `modsearch ... produced no JSON: ...`, `modsearch ... output exceeded 1000000 chars`, `mulqi-fetch could not retrieve <url> - <failures>`, and `<label> timed out after <ms>ms`. CLI-derived fragments pass through `redactSecrets()`: values of the eight recognized keys and `Bearer <token>` patterns become `[redacted]`.
+Additional thrown messages: `invalid timeRange: <value>` (including impossible dates such as `2026-02-30`), `query is required`, `result limit must be a positive number`, `platform must be one of: ...`, `read_page needs an http(s) url`, `x_search needs a non-empty query`, `unsupported URL scheme: <scheme>`, `modsearch CLI not configured: set modsearchCli or MODSEARCH_CLI`, `modsearch ... produced no JSON: ...`, `modsearch ... output exceeded 1000000 chars`, `mulqi-fetch could not retrieve <url> - <failures>`, `<label> timed out after <ms>ms`, and the fatal `FETCH_*` codes (`FETCH_SCHEME_DENIED`, `FETCH_HOST_DENIED`, `FETCH_PORT_DENIED`, `FETCH_DNS_FAILED`, `FETCH_REDIRECT_DENIED`, `FETCH_REDIRECT_LOOP`). CLI-derived fragments pass through `redactSecrets()`: values from `config.keys`, the eight recognized env keys, and `Bearer <token>` patterns become `[redacted]`.
 
 ## Platform ids
 

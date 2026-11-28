@@ -1,6 +1,6 @@
 # Architecture
 
-Describes the implementation at v1.2.1. Every path and constant below is read from source.
+Describes the implementation at v1.2.2. Every path and constant below is read from source.
 
 ## Components
 
@@ -8,6 +8,7 @@ Describes the implementation at v1.2.1. Every path and constant below is read fr
 |---|---|
 | `lib/index.js` | Plugin entry: `apply(ctx, config)`, provider registration, tool registration, key resolution, HTTP fetch, output shaping |
 | `lib/scheduler.js` | `RoundRobinScheduler`, ring ordering, cooldowns, wall budget, `withAbortTimeout()` |
+| `lib/net-policy.js` | `assertPublicUrl()`, `fetchPublic()` — URL/DNS/redirect guard for model-supplied fetch targets |
 | `lib/backends.js` | Backend descriptors, locally implemented private engines, modsearch CLI bridge, SearXNG walker, result normalization |
 | `cordis.patch.yml` | Bundle patch: inserts the plugin, pins `web.searchProvider` and `web.fetchProvider` |
 
@@ -75,11 +76,11 @@ Ten search engines are reused from `dsh-free-search`: `searchBing`, `searchDdgHt
 `mulqi-fetch.fetch()` wraps `retrievePage()` in `withAbortTimeout()`. `retrievePage()` tries `httpFetch()` first:
 
 - `new URL(url)` guard rejects anything except `http:` / `https:` with `unsupported URL scheme: <scheme>`.
-- `fetch()` follows redirects, sends a plugin user agent and an accept header, and passes the deadline signal.
+- `fetchPublic()` validates the URL and every manual redirect hop with `assertPublicUrl()`, sends a plugin user agent and accept header, passes the deadline signal, and cancels each redirect body. `FETCH_*` policy errors are fatal.
 - `readCapped()` reads the response stream through `TextDecoder`, stops at `maxBodyChars`, cancels the reader when truncated, and sets `truncated: true`. It reads one chunk past an exact cap so "exactly at the limit" is not misreported as complete.
 - `body.kind` is `html` when `content-type` matches `/html/i`, otherwise `text`.
 
-If HTTP fails for a reason other than abort, the modsearch CLI page reader is tried as fallback. Both failures are joined into `mulqi-fetch could not retrieve <url> - http: ... | read_page: ...`.
+If HTTP fails for a reason other than abort or a `FETCH_*` policy error, the modsearch CLI page reader is tried as fallback. `read_page` runs `assertPublicUrl()` before spawning the CLI. CLI children receive an allowlisted environment built by `buildChildEnv()`; no ambient API key reaches them. Both failures are joined into `mulqi-fetch could not retrieve <url> - http: ... | read_page: ...`.
 
 ## SearXNG walker
 
