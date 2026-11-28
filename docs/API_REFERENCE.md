@@ -1,0 +1,165 @@
+# API Reference
+
+Reflects the actual exports, providers, and tools at v1.2.0.
+
+## Module exports
+
+From `lib/index.js`:
+
+| Export | Type | Value / signature |
+|---|---|---|
+| `name` | string | `'mulqi-websearch'` |
+| `inject` | string[] | `['web']` |
+| `apply` | function | `apply(ctx, config = {})` — registers providers and tools, returns nothing |
+| `SEARCH_PROVIDER_ID` | string | `'mulqi-websearch'` |
+| `FETCH_PROVIDER_ID` | string | `'mulqi-fetch'` |
+
+From `lib/backends.js` (used by tests and advanced integrations): `BACKENDS`, `BACKEND_IDS`, `PLATFORMS`, `normalizeResult`, `parseTimeRange`, `searchPlatform`, `searxngSearch`, `classifySearxngResponse`, `modsearchReadPage`, `modsearchXSearch`, `DEFAULT_MODSEARCH_CLI` is **no longer exported** in v1.2.0. From `lib/scheduler.js`: `RoundRobinScheduler`, `withAbortTimeout`.
+
+## Provider contracts
+
+### `ctx.web` registration
+
+```ts
+registerSearchProvider({ id, available(), search(request, signal) }) -> dispose
+registerFetchProvider({ id, available(), fetch(request, signal) })   -> dispose
+```
+
+Both registered providers implement `available()` as `() => true`.
+
+### Search provider `mulqi-websearch`
+
+`search(request, signal)` accepts the seam's `WebSearchRequest`:
+
+| Field | Required | Plugin behavior |
+|---|---|---|
+| `query` | yes | String; passed to engines unchanged |
+| `maxResults` | no | `capSources()` truncates `sources[]` to this bound and sets `truncated: true` |
+| `llmProvider` | no | Accepted by the seam; ignored by this provider |
+
+`timeRange` and `engine` are **tool-level** arguments handled by `buildRequest()` in `advanced_search`. A direct `ctx.web.search()` call does not go through `buildRequest()`, so those two fields are not applied on that path.
+
+Returns `WebSearchResult`:
+
+```ts
+{
+  content?: string
+  sources: Array<{ url: string; title?: string; snippet?: string; summary?: string; publishedAt?: string }>
+  truncated: boolean
+}
+```
+
+`normalizeResult()` keeps only sources with a non-empty string `url` and includes `content` only when it is a non-empty trimmed string. An empty `sources[]` is a valid outcome at that layer; the scheduler turns all-empty runs into `MULQI_NO_RESULTS`.
+
+### Fetch provider `mulqi-fetch`
+
+`fetch(request, signal)` accepts `WebFetchRequest { url }` and returns `WebFetchResult`:
+
+```ts
+{
+  url: string          // final URL after redirects
+  statusCode: number
+  body: { kind: 'html' | 'text'; content: string }
+  truncated: boolean
+}
+```
+
+A non-2xx HTTP response is still a result; the status code is part of the resource state. Only `http:` and `https:` are allowed. Both HTTP fetch and modsearch fallback run inside the same 100000ms abortable deadline.
+
+## Backends
+
+`BACKEND_IDS` in ring order:
+
+| id | Group | Time-capable | API key | Timeout |
+|---|---|---|---|---|
+| `ddg` | free | yes | — | 15000ms |
+| `ddg-lite` | free | yes | — | 15000ms |
+| `bing` | free | yes | — | 15000ms |
+| `searxng` | free | yes | — | 20000ms |
+| `anysearch` | free | no | — | 15000ms |
+| `exa-mcp` | free | no | — | 25000ms |
+| `keenable` | keyless-or-key | yes | optional `KEENABLE_API_KEY` | 30000ms |
+| `tavily` | paid | yes | `TAVILY_API_KEY` | 25000ms |
+| `exa` | paid | yes | `EXA_API_KEY` | 25000ms |
+| `tinyfish` | paid | no | `TINYFISH_API_KEY` | 20000ms |
+| `firecrawl` | paid | no | `FIRECRAWL_API_KEY` | 25000ms |
+| `monid` | paid | no | `MONID_API_KEY` | 35000ms |
+| `perplexity` | paid | no | `PERPLEXITY_API_KEY` | 40000ms |
+| `deepseek-official` | paid | no | `DEEPSEEK_API_KEY` | 25000ms |
+| `modsearch` | bridge | no | — (needs CLI) | 75000ms |
+
+A backend marked with a required key is skipped locally when the key is empty. `keenable` accepts an optional key but does not require one.
+
+## Tools
+
+All five tools declare `timeoutMs: 120000`, `isConcurrencySafe: true`, and `output: { schema: { type: 'object', additionalProperties: true }, render }`. Renderers receive `(args, value)` and read the **result**, not the arguments.
+
+### `advanced_search`
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `query` | string | yes | Trimmed; empty rejected with `query is required` |
+| `maxResults` | number | no | Clamped to 1–10 |
+| `timeRange` | string | no | `day`/`week`/`month`/`year`, `12h`/`3d`/`2mo`/`1y`, or `YYYY-MM-DD`; invalid rejected |
+| `engine` | string | no | Enum of all 15 backend ids |
+
+Output: `ok`, `backend`, `content?`, `sources[]`, `truncated`, `attempts[]`. Failed attempts include `backend`, `ok: false`, `ms`, `error`; empty attempts add `empty: true`.
+
+### `free_search_test`
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `engines` | string[] | no | Subset of backend ids; default all |
+| `query` | string | no | Default `DeepSeek Harness` |
+
+Output: `query`, `ok`, `total`, `elapsedMs`, `budgetMs`, `results[]`, `health[]`. The probe does not mutate scheduler health; `health[]` reflects prior searches.
+
+### `platform_search`
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `platform` | string | yes | One of `github`, `v2ex`, `bilibili`, `reddit`, `hn`, `stackoverflow`, `wikipedia`, `npm` |
+| `query` | string | yes | Trimmed |
+| `maxResults` | number | no | Clamped to 1–10; default 5 |
+
+Output: `ok`, `platform`, `backend` (`platform:<id>`), `sources[]`, `truncated`.
+
+### `x_search`
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `query` | string | yes | Trimmed |
+| `max_results` | number | no | Default 8 |
+
+Output: `summary`, `items[]`, `uncertainty[]`, `status` (`ok` or `degraded`).
+
+### `read_page`
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `url` | string | yes | Must match `/^https?:\/\//i` |
+| `query` | string | no | Focuses the reading |
+
+Output: `summary`, `content`, `links[]`, `uncertainty[]`, `warnings[]`, `truncated`. `content` and `summary` are capped at `maxBodyChars`.
+
+## Error codes
+
+Errors thrown by `RoundRobinScheduler.search()` carry a `code` property:
+
+| Code | Trigger |
+|---|---|
+| `MULQI_NO_BACKEND` | Queue empty — every engine is key-gated and no key is configured |
+| `MULQI_ABORTED` | Caller signal aborted before or during a search |
+| `MULQI_BUDGET_EXHAUSTED` | Whole-search `searchBudgetMs` elapsed; error carries `attempts` |
+| `MULQI_NO_RESULTS` | Every attempted engine returned a valid zero-result answer |
+| `MULQI_ALL_BACKENDS_FAILED` | Every attempted engine threw |
+
+Additional thrown messages: `invalid timeRange: <value>`, `query is required`, `platform must be one of: ...`, `read_page needs an http(s) url`, `x_search needs a non-empty query`, `unsupported URL scheme: <scheme>`, `modsearch CLI not configured: set modsearchCli or MODSEARCH_CLI`, `mulqi-fetch could not retrieve <url> - <failures>`, and `<label> timed out after <ms>ms`.
+
+## Platform ids
+
+`PLATFORMS` from `dsh-free-search` is an **object map**, not an array. Its keys are the eight platform ids above; `PLATFORM_IDS = Object.keys(PLATFORMS)` in `lib/index.js`.
+
+## Result shape caveat
+
+Tool output passes through `clean()`, which strips `undefined` recursively and drops non-finite numbers. This keeps tool results lossless JSON — a runtime requirement documented by the regression suite.

@@ -1,0 +1,92 @@
+# Architecture
+
+Describes the implementation at v1.2.0. Every path and constant below is read from source.
+
+## Components
+
+| File | Responsibility |
+|---|---|
+| `lib/index.js` | Plugin entry: `apply(ctx, config)`, provider registration, tool registration, key resolution, HTTP fetch, output shaping |
+| `lib/scheduler.js` | `RoundRobinScheduler`, ring ordering, cooldowns, wall budget, `withAbortTimeout()` |
+| `lib/backends.js` | Backend descriptors, locally implemented private engines, modsearch CLI bridge, SearXNG walker, result normalization |
+| `cordis.patch.yml` | Bundle patch: inserts the plugin, pins `web.searchProvider` and `web.fetchProvider` |
+
+The plugin declares `inject = ['web']`. Inside `apply()` it uses `ctx.inject(['tools'], ...)` to register five tools. Provider registration returns a disposer from `ctx.effect()`, so disposal is handled by the host.
+
+## Layering
+
+```
+Model / core web_search, web_fetch
+        │
+        ▼
+ctx.web seam  (selected by searchProvider / fetchProvider)
+        │
+        ├── mulqi-websearch ──► RoundRobinScheduler ──► 15 backends
+        │                                               ├── dsh-free-search (11 reused)
+        │                                               ├── local engines (tinyfish, firecrawl, monid)
+        │                                               └── modsearch CLI bridge
+        │
+        └── mulqi-fetch ──────► HTTP fetch ──► modsearchReadPage fallback
+                                (both capped and abortable)
+```
+
+Ten search engines are reused from `dsh-free-search`: `searchBing`, `searchDdgHtml`, `searchDdgLite`, `searchAnysearch`, `searchExaMCP`, `searchExa`, `searchTavily`, `searchKeenable`, `searchPerplexity`, `searchDeepSeekOfficial`. Helpers reused from the same package: `searchPlatform`, `parseTimeRange`, `PLATFORMS`, `SEARXNG_INSTANCES`, `approximateTimeRange`, `resolveTimeRangeDays`, `uniqueSources`. Three paid engines (`tinyfish`, `firecrawl`, `monid`) and the SearXNG walker are implemented in `lib/backends.js`.
+
+## Search request lifecycle
+
+1. A tool call or a direct `ctx.web.search()` produces a request with `query`, optional `maxResults`, `timeRange`, `engine`.
+2. `buildRequest()` (`lib/index.js:236`) validates and trims `query`, clamps `maxResults` to 1–10, parses `timeRange` with `parseTimeRange()` and rejects an unparseable value with `invalid timeRange: <value>`, and accepts `engine` only when it is in `BACKEND_IDS`.
+3. `RoundRobinScheduler.order()` (`lib/scheduler.js:127`) builds the attempt queue:
+   - filter out unusable backends — a backend with `key` needs a non-empty key string;
+   - rotate the ring by `cursor++`;
+   - split into healthy and cooling;
+   - explicit `engine` first, else time-capable engines first when `timeRange` is set, else healthy then cooling;
+   - deduplicate by id and cut at `maxAttempts`.
+4. `RoundRobinScheduler.search()` (`lib/scheduler.js:163`) computes `deadline = Date.now() + searchBudgetMs`, then walks the queue. Each attempt is run through `withAbortTimeout()` with `min(backend.timeoutMs, remainingBudget)`.
+5. `normalizeResult()` filters sources to those with a non-empty `url` string, maps `url`/`title`/`snippet`/`publishedAt`, and includes `content` only when it is a non-empty trimmed string.
+6. A non-empty result marks the engine healthy and returns. An empty result is recorded as `empty: true`, does **not** start a cooldown, and the walk continues. A thrown error marks failure and starts cooldown.
+7. `capSources()` applies the `maxResults` bound to the seam result; the provider returns `WebSearchResult`.
+
+## Cooldown
+
+`markFail()` (`lib/scheduler.js:97`) increments `failures` and sets `until = now + min(cooldownBaseMs * 2 ** (failures - 1), cooldownMaxMs)`. Defaults: base 30000ms, max 600000ms, so 30s → 60s → 120s → 240s → 480s → 600s. `markOk()` resets `failures`, `until`, and `lastError`. Cooling engines are moved behind healthy ones, never removed. Health state is per-process and in-memory; a restart resets it.
+
+## Termination guarantees
+
+| Bound | Value | Where |
+|---|---|---|
+| Ring attempts per search | `maxAttempts`, default `min(backends.length, 6)` = 6 | `lib/scheduler.js:58` |
+| Whole search wall budget | `searchBudgetMs`, default 100000ms; plugin clamps configured values to <= 115000ms | `lib/scheduler.js:22,61`, `lib/index.js:231` |
+| Per-attempt timeout | `min(backend.timeoutMs, remaining budget)` | `lib/scheduler.js:190` |
+| Abort propagation | `withAbortTimeout()` aborts its internal `AbortController` on timeout or upstream abort | `lib/scheduler.js:35` |
+| Tool deadline | 120000ms declared on every tool | `lib/index.js:41,335` |
+| Probe run | `TEST_BUDGET_MS` 90000ms, per-engine `min(timeoutMs, 25000ms, remaining)` | `lib/index.js:43,47,387,402` |
+| Fetch deadline | `fetchTimeoutMs`, default 100000ms, clamped <= 115000ms | `lib/index.js:42,215` |
+| Fetch body | `maxBodyChars`, default 200000 chars, stream cut at cap | `lib/index.js:40,90` |
+| CLI child output | 1000000 chars per stdout/stderr; kill on exceed | `lib/backends.js:45,66` |
+| CLI child lifetime | `SIGKILL` after 70000ms | `lib/backends.js:76` |
+
+`withAbortTimeout()` matters: a bare `Promise.race` would let a timed-out engine keep its socket or child process alive while the ring moved on. The helper wires the caller's signal into a local controller and aborts on timeout.
+
+## Fetch path
+
+`mulqi-fetch.fetch()` wraps `retrievePage()` in `withAbortTimeout()`. `retrievePage()` tries `httpFetch()` first:
+
+- `new URL(url)` guard rejects anything except `http:` / `https:` with `unsupported URL scheme: <scheme>`.
+- `fetch()` follows redirects, sends a plugin user agent and an accept header, and passes the deadline signal.
+- `readCapped()` reads the response stream through `TextDecoder`, stops at `maxBodyChars`, cancels the reader when truncated, and sets `truncated: true`. It reads one chunk past an exact cap so "exactly at the limit" is not misreported as complete.
+- `body.kind` is `html` when `content-type` matches `/html/i`, otherwise `text`.
+
+If HTTP fails for a reason other than abort, the modsearch CLI page reader is tried as fallback. Both failures are joined into `mulqi-fetch could not retrieve <url> - http: ... | read_page: ...`.
+
+## SearXNG walker
+
+Public SearXNG instances commonly refuse the JSON API with `403`/`429`, an anti-bot HTML page, or `200 text/html` with JSON disabled. The dedicated walker (`lib/backends.js:416`) bounds the whole attempt to 12000ms with 6000ms per instance and remembers instances that refused for 600000ms. `classifySearxngResponse()` is exported and pure: it distinguishes real JSON results, zero results, `403`/`429`, anti-bot bodies (regex at `lib/backends.js:345`), and disabled JSON. Time windows are mapped through `resolveTimeRangeDays()` → `approximateTimeRange()` → `SEARXNG_TIME` (`day` <= 2 days, `week` <= 14, `month` <= 90, else `year`).
+
+## Known limits
+
+- Health state is process-local, not persisted.
+- `free_search_test` probes engines directly and does not mutate scheduler health; its `health` field is a snapshot of past searches, not a record of the probe itself.
+- `engine` is a preference, not a hard pin: the ring still falls back to other engines on failure.
+- `timeRange` is honored only by engines marked `time: true`; other engines are best effort.
+- The `dsh-free-search` dependency is a local `link:` specifier. See [Installation](INSTALLATION.md).

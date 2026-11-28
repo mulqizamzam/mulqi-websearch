@@ -1,0 +1,90 @@
+# Troubleshooting
+
+Diagnoses below use exact strings from the code and verified behavior.
+
+## Plugin tools do not appear in the GUI
+
+Check the running server's profile first:
+
+```bash
+echo "$DSH_PROFILE_DIR"
+```
+
+Then confirm in that directory:
+
+- `dsh.profile.bundles` in `package.json` contains `mulqi-websearch`;
+- `cordis.patch.yml` has `- id: web` with both `searchProvider: mulqi-websearch` and `fetchProvider: mulqi-fetch`;
+- `node_modules/mulqi-websearch` resolves to the intended source.
+
+A profile-level `- id: web` row replaces the whole config. Omitting one provider id leaves the seam partially configured. Bundle membership and environment snapshots are read at startup; a restart is required after a change.
+
+On the host used for verification, the active profile was `/home/administrator/.dsh/profiles/web` and did **not** contain this bundle, while an older copy existed under `/home/administrator/agent-workspace/.dsh/profiles/web`. Installing into the inactive path leaves the GUI unchanged.
+
+## `<NAME> is not configured`
+
+Expected for an engine whose `config.keys.<NAME>`, process env, or launch env value is absent. The engine is skipped locally — no network call, no cooldown. Add the key to `$DSH_HOME/.env` or `config.keys`, then restart `dsh web` because the launch environment is frozen at start.
+
+To inspect key presence without exposing values:
+
+```bash
+F=/home/administrator/.dsh/.env
+grep -oE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*[[:space:]]*=' "$F" | tr -d ' ='
+```
+
+`KEENABLE_API_KEY` is optional: `keenable` works without it.
+
+## `MULQI_NO_BACKEND`
+
+Every queued engine is key-gated and no key is configured. Add at least one key, or rely on the keyless engines by not filtering them out with `engines` in `free_search_test`.
+
+## `MULQI_ALL_BACKENDS_FAILED`
+
+Every attempted engine threw. Read the `attempts` array on the error or the `fell back past:` line in the tool card; each entry carries `backend` and `error`. Causes include network failure, invalid credentials, CLI missing, and upstream API errors. `free_search_test` isolates which engines are currently answering.
+
+## `MULQI_NO_RESULTS`
+
+Every attempted engine returned a valid zero-result answer. This is not an engine failure and starts no cooldown. Try a broader query or a different time window.
+
+## `MULQI_BUDGET_EXHAUSTED`
+
+The whole-search `searchBudgetMs` elapsed before any engine answered (default 100000ms; configured values clamped to 115000ms). The error carries `attempts`. Check upstream latency with `free_search_test`; reduce `maxAttempts` if several slow engines are being tried in sequence.
+
+## `MULQI_ABORTED`
+
+The caller's signal was aborted. Core `web_search` carries `tool-web`'s 30s signal; the plugin stops immediately and runs no further fallback attempt. This is expected on long-running searches under the tool deadline.
+
+## `invalid timeRange: <value>`
+
+`parseTimeRange()` returned `undefined` for the value. Use `day`, `week`, `month`, `year`, a relative form like `12h` / `3d` / `2mo` / `1y`, or `YYYY-MM-DD`. The request is rejected before any network call.
+
+## `modsearch CLI not configured: set modsearchCli or MODSEARCH_CLI`
+
+None of the four resolution sources produced a CLI path. Set `config.modsearchCli` or the `MODSEARCH_CLI` environment variable, or install `@liustack/modsearch` where this plugin can resolve it. This affects `modsearch` search, `read_page`, `x_search`, and the fetch fallback.
+
+## `unsupported URL scheme: <scheme>`
+
+`httpFetch()` accepts only `http:` and `https:`. `read_page` independently requires `/^https?:\/\//i`.
+
+## `mulqi-fetch timed out after <ms>ms` or stalled fetch
+
+`fetchTimeoutMs` (default 100000ms, clamped to 115000ms) aborted the fetch and released the socket via `withAbortTimeout()`. Check the target host's responsiveness. If the intended deadline is longer than 115000ms, the cap must be changed in code — configuration cannot exceed it.
+
+## SearXNG always fails
+
+Public instances frequently return `403`, `429`, or anti-bot HTML. The walker marks those instances dead for 600000ms and tries live ones first. Point `searxngInstances` at an instance you control with the JSON API enabled. A `200 text/html` response means JSON is disabled on that instance; zero JSON results is a valid answer, not a refusal.
+
+## Slow tool calls above the tool deadline
+
+Every tool declares `timeoutMs: 120000`. `searchBudgetMs` and `fetchTimeoutMs` are both clamped to 115000ms to leave headroom. If a call still hits the tool deadline, inspect `attempts[]` and `elapsedMs`, and check whether an upstream engine is ignoring the abort signal.
+
+## `value is not lossless JSON`
+
+A tool result contained `undefined` or a non-finite number. `clean()` in `lib/index.js` strips these recursively; a regression test locks the behavior. If it reappears, an added tool must pass its output through `clean()` before returning.
+
+## Tool card shows the input instead of the output
+
+`dsh-tools` calls `render(args, value)`. A renderer declared as `render(value)` receives the arguments in that position. All five renderers in this plugin take `(_args, value)`; a regression test locks this.
+
+## Truncation looks wrong
+
+`truncated: true` means `sources[]` was cut to `maxResults` (search) or the body/envelope was cut at `maxBodyChars` (fetch / `read_page`). `readCapped()` reads one chunk past an exact cap so a body ending precisely at the limit is still reported as truncated.
