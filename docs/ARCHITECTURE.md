@@ -30,7 +30,7 @@ ctx.web seam  (selected by searchProvider / fetchProvider)
                                 (both capped and abortable)
 ```
 
-Ten search engines are reused from `dsh-free-search`: `searchBing`, `searchDdgHtml`, `searchDdgLite`, `searchAnysearch`, `searchExaMCP`, `searchExa`, `searchTavily`, `searchKeenable`, `searchPerplexity`, `searchDeepSeekOfficial`. Helpers reused from the same package: `searchPlatform`, `parseTimeRange`, `PLATFORMS`, `SEARXNG_INSTANCES`, `approximateTimeRange`, `resolveTimeRangeDays`, `uniqueSources`. Three paid engines (`tinyfish`, `firecrawl`, `monid`) and the SearXNG walker are implemented in `lib/backends.js`.
+Ten search engines are reused from `dsh-free-search`: `searchBing`, `searchDdgHtml`, `searchDdgLite`, `searchAnysearch`, `searchExaMCP`, `searchExa`, `searchTavily`, `searchKeenable`, `searchPerplexity`, `searchDeepSeekOfficial`. Helpers reused from the same package: `searchPlatform`, `parseTimeRange`, `PLATFORMS`, `SEARXNG_INSTANCES`, `approximateTimeRange`, `resolveTimeRangeDays`, `uniqueSources`. `KEY_NAMES` lives in `lib/backends.js` next to the backend descriptors and is re-exported by `lib/index.js`; key resolution in `apply()` consumes that one list. CLI-derived error fragments pass through `redactSecrets()`, which replaces the values of those keys and `Bearer <token>` patterns with `[redacted]`.
 
 ## Search request lifecycle
 

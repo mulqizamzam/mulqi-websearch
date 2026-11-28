@@ -31,7 +31,7 @@ node --check lib/backends.js lib/scheduler.js lib/index.js
 node --test test/regression.test.mjs
 ```
 
-At v1.2.1 the suite reports 29 tests, 0 failures, in about 1.5 seconds. It uses only `node:assert`, `node:http`, `node:test`, and temporary files — no test framework or new dependency. The first search test patches `RoundRobinScheduler.prototype.search` so the suite stays offline; overriding the provider does not work because `advanced_search.execute()` calls the scheduler directly.
+At v1.2.1 the suite reports 32 tests, 0 failures, in about 1.4 seconds. It uses only `node:assert`, `node:http`, `node:test`, and temporary files — no test framework or new dependency. The first search test patches `RoundRobinScheduler.prototype.search` so the suite stays offline; overriding the provider does not work because `advanced_search.execute()` calls the scheduler directly.
 
 ## What the tests lock
 
@@ -82,4 +82,4 @@ A backend is a plain descriptor:
 
 ## Dependency notes
 
-`dsh-free-search` is a local `link:../dsh-free-search-chain` dependency. Ten search engines plus helpers are reused from it so upstream fixes land here. Three paid engines and the SearXNG walker are implemented locally. Peer dependencies: `@deepseek-ai/dsh-launch-environment`, `@deepseek-ai/dsh-tools`, `@deepseek-ai/dsh-web`. Installation requires manual symlinks because Node resolves bare specifiers from the file's real path — see [Installation](INSTALLATION.md).
+`dsh-free-search` is an optional peer dependency (`^0.4.24-chain.1`) supplied by the host's local checkout, not installed from a registry. Ten search engines plus helpers are reused from it so upstream fixes land here. Three paid engines and the SearXNG walker are implemented locally. Peer ranges cover both the installed `0.2.1-rc.2` and the running `0.2.3-alpha.2` DSH prereleases; semver prerelease rules require an explicit `||` branch for each. Installation requires manual symlinks because Node resolves bare specifiers from the file's real path — see [Installation](INSTALLATION.md).

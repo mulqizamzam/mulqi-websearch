@@ -91,6 +91,19 @@ Gunakan `Object.keys(PLATFORMS)`.
   sinyal itu. Tool plugin sendiri punya `timeoutMs` 120s, jadi budget internal
   100s memberi ruang sebelum deadline tool.
 
+## Modernisasi v1.2.1 (belum di-commit)
+
+- Peer dependency DSH tidak lagi memakai `>=0.1.x-rc` yang ditolak semver untuk
+  prerelease 0.2.x. Range `^0.2.1-rc.2 || ^0.2.3-alpha.2` mencakup profil
+  (0.2.1-rc.2) dan runtime GUI (0.2.3-alpha.2). `npm ls` tidak lagi `invalid`.
+- `dsh-free-search` jadi optional peer `^0.4.24-chain.1`, bukan `link:` lokal
+  yang gagal di checkout bersih. Symlink manual tetap dipakai host.
+- `KEY_NAMES` pindah ke `lib/backends.js` sebagai satu sumber; `lib/index.js`
+  re-export. Test menjaga tidak ada backend key-gated yang nama key-nya hilang.
+- `redactSecrets()` menyaring nilai 8 key dan pola `Bearer <token>` dari
+  fragmen error CLI. Test: CLI yang menulis key ke stderr tidak membocorkannya.
+- Script: `check` → `node --check lib/*.js`, `test` → `node --test`.
+
 ## Bug hunt v1.2.1 (belum di-commit)
 
 - `parseCliJson()` dipakai ketiga jalur CLI; envelope bukan JSON kini error
@@ -134,5 +147,5 @@ Gunakan `Object.keys(PLATFORMS)`.
 
 ```
 node --check lib/backends.js lib/scheduler.js lib/index.js
-node --test test/regression.test.mjs    # 29 tests
+node --test test/regression.test.mjs    # 32 tests
 ```

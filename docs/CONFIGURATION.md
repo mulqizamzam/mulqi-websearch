@@ -56,7 +56,7 @@ Full example:
 
 ## API keys
 
-Recognized names, in `KEY_NAMES` (`lib/index.js:50`): `TINYFISH_API_KEY`, `FIRECRAWL_API_KEY`, `MONID_API_KEY`, `TAVILY_API_KEY`, `EXA_API_KEY`, `KEENABLE_API_KEY`, `PERPLEXITY_API_KEY`, `DEEPSEEK_API_KEY`.
+Recognized names are exported once as `KEY_NAMES` from `lib/backends.js` and re-exported by `lib/index.js`: `TINYFISH_API_KEY`, `FIRECRAWL_API_KEY`, `MONID_API_KEY`, `TAVILY_API_KEY`, `EXA_API_KEY`, `KEENABLE_API_KEY`, `PERPLEXITY_API_KEY`, `DEEPSEEK_API_KEY`. A regression test asserts every key-gated backend uses a declared name.
 
 Resolution order, first non-nullish value wins:
 

@@ -667,3 +667,56 @@ test('free_search_test stops probing when the caller aborts', async () => {
     (error) => error.code === 'MULQI_ABORTED' && /probe aborted/.test(error.message),
   )
 })
+
+/* ------------------------------------------------------------------ */
+/* Modernization — single key source and secret-safe error fragments   */
+/* ------------------------------------------------------------------ */
+
+test('every key-gated backend uses a declared KEY_NAME', async () => {
+  const backends = await import(new URL('../lib/backends.js', import.meta.url).href)
+  const plugin = await loadPlugin()
+  const missing = backends.BACKENDS
+    .filter((backend) => backend.key && !backends.KEY_NAMES.includes(backend.key))
+    .map((backend) => backend.id)
+  assert.deepEqual(missing, [], 'backend key must be declared in KEY_NAMES')
+  assert.deepEqual(plugin.KEY_NAMES, backends.KEY_NAMES, 'index.js must re-export the same list')
+})
+
+test('CLI error fragments redact API keys and Bearer tokens', async () => {
+  const backends = await import(new URL('../lib/backends.js', import.meta.url).href)
+  const secret = 'supersecret-marker-xyz'
+  const previous = process.env.TAVILY_API_KEY
+  process.env.TAVILY_API_KEY = secret
+  try {
+    const text = backends.redactSecrets('key=' + secret + ' auth=Bearer abc.def.ghi')
+    assert.equal(text.includes(secret), false)
+    assert.match(text, /\[redacted\]/)
+    assert.equal(text.includes('abc.def.ghi'), false)
+  } finally {
+    if (previous === undefined) delete process.env.TAVILY_API_KEY
+    else process.env.TAVILY_API_KEY = previous
+  }
+})
+
+test('a failing CLI cannot echo a configured key into a tool error', async () => {
+  const mod = await loadPlugin()
+  const { ctx, registered } = fakeContext()
+  mod.apply(ctx, {})
+  const secret = 'echoed-key-marker-123'
+  const previous = process.env.TAVILY_API_KEY
+  process.env.TAVILY_API_KEY = secret
+  const cli = join(tmpdir(), 'mulqi-secreterror-' + process.pid + '.js')
+  writeFileSync(cli, 'process.stderr.write("leak:" + process.env.TAVILY_API_KEY); process.exit(7)')
+  process.env.MODSEARCH_CLI = cli
+  try {
+    await assert.rejects(
+      () => registered.tools.find((tool) => tool.name === 'x_search').execute({ query: 'q' }, { signal: undefined }),
+      (error) => !error.message.includes(secret) && error.message.includes('[redacted]'),
+    )
+  } finally {
+    if (previous === undefined) delete process.env.TAVILY_API_KEY
+    else process.env.TAVILY_API_KEY = previous
+    delete process.env.MODSEARCH_CLI
+    unlinkSync(cli)
+  }
+})

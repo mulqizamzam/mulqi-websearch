@@ -38,7 +38,7 @@ for p in dsh-launch-environment dsh-tools schemastery dsh-web cordis; do
 done
 ```
 
-`dsh-free-search` is declared as `"link:../dsh-free-search-chain"` in `package.json`. That specifier is local to this layout; it is not a registry version. The modsearch CLI is resolved separately — see [Configuration](CONFIGURATION.md#modsearch-cli-resolution).
+`dsh-free-search` is declared as an **optional peer dependency** (`^0.4.24-chain.1`), not a registry dependency. The engine library must come from the host's local checkout. The modsearch CLI is resolved separately — see [Configuration](CONFIGURATION.md#modsearch-cli-resolution).
 
 ## 3. Register the bundle in the profile
 

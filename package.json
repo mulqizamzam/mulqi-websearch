@@ -49,8 +49,8 @@
     "node": ">=20"
   },
   "scripts": {
-    "check": "node --check lib/backends.js && node --check lib/scheduler.js && node --check lib/index.js",
-    "test": "node --test test/regression.test.mjs",
+    "check": "node --check lib/*.js",
+    "test": "node --test",
     "verify": "npm run check && npm test"
   },
   "dsh": {
@@ -59,11 +59,14 @@
     }
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-launch-environment": ">=0.2.1-rc.2",
-    "@deepseek-ai/dsh-tools": ">=0.1.0-rc.6",
-    "@deepseek-ai/dsh-web": ">=0.1.1-rc.2"
+    "@deepseek-ai/dsh-launch-environment": "^0.2.1-rc.2 || ^0.2.3-alpha.2",
+    "@deepseek-ai/dsh-tools": "^0.2.1-rc.2 || ^0.2.3-alpha.2",
+    "@deepseek-ai/dsh-web": "^0.2.1-rc.2 || ^0.2.3-alpha.2",
+    "dsh-free-search": "^0.4.24-chain.1"
   },
-  "dependencies": {
-    "dsh-free-search": "link:../dsh-free-search-chain"
+  "peerDependenciesMeta": {
+    "dsh-free-search": {
+      "optional": true
+    }
   }
 }
