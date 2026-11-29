@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Mulqi web search",
+    "description": "One ctx.web search and fetch provider with 15 rotating backends, bounded fallback, abortable fetch, public-host URL guard, and a guarded read_page tool."
+  }
+}

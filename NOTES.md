@@ -106,13 +106,28 @@ Gunakan `Object.keys(PLATFORMS)`.
 -`redactSecrets()` kini menerima nilai `config.keys` lewat `ctx.keys`.
 - Residu: DNS rebinding tanpa pin IP, dan redirect internal di dalam CLI modsearch.
 
-## Modernisasi v1.2.1 (belum di-commit)
+## Deployment aktif (v1.2.2)
+
+- Dipasang ke profil aktif `/home/administrator/.dsh/profiles/web` lewat
+  `plugin_manager install_bundle` dengan direktori paket ini. Baris
+  `include:mulqi-websearch` aktif; profil tidak diedit manual.
+- `ctx.web` dipin ke `searchProvider: mulqi-websearch` dan
+  `fetchProvider: mulqi-fetch` oleh `cordis.patch.yml` paket ini.
+- `TAVILY_API_KEY`, `TINYFISH_API_KEY`, `MONID_API_KEY` terbaca dari
+  `/home/administrator/.dsh/.env`; ketiga engine lolos `free_search_test`.
+- `@liustack/modsearch@5.10.17` dipasang di `node_modules` paket ini supaya
+  `read_page`, `x_search`, dan fallback CLI berfungsi. `read_page` dan
+  `x_search` diuji langsung dengan hasil nyata.
+- `web_fetch` menolak `http://127.0.0.1/` dengan `FETCH_HOST_DENIED` — bukti
+  `mulqi-fetch` terpilih di seam.
+
+## Modernisasi v1.2.1 (sudah di-commit 118947c)
 
 - Peer dependency DSH tidak lagi memakai `>=0.1.x-rc` yang ditolak semver untuk
   prerelease 0.2.x. Range `^0.2.1-rc.2 || ^0.2.3-alpha.2` mencakup profil
   (0.2.1-rc.2) dan runtime GUI (0.2.3-alpha.2). `npm ls` tidak lagi `invalid`.
-- `dsh-free-search` jadi optional peer `^0.4.24-chain.1`, bukan `link:` lokal
-  yang gagal di checkout bersih. Symlink manual tetap dipakai host.
+- `dsh-free-search` jadi dependency lokal `file:` dan `@liustack/modsearch`
+  jadi registry dependency; keduanya terpasang di `node_modules` paket.
 - `KEY_NAMES` pindah ke `lib/backends.js` sebagai satu sumber; `lib/index.js`
   re-export. Test menjaga tidak ada backend key-gated yang nama key-nya hilang.
 - `redactSecrets()` menyaring nilai 8 key dan pola `Bearer <token>` dari

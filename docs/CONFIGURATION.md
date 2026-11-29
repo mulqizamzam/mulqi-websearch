@@ -113,7 +113,7 @@ Refusals carry `FETCH_SCHEME_DENIED`, `FETCH_HOST_DENIED`, `FETCH_PORT_DENIED`, 
 3. `require.resolve('@liustack/modsearch')` from this plugin's own module graph
 4. `<package dir>/dist/main.js` from the resolved `@liustack/modsearch/package.json`
 
-With none present, modsearch engines fail with `modsearch CLI not configured: set modsearchCli or MODSEARCH_CLI`. There is no hardcoded host path in v1.2.1. The CLI child is killed after 70000ms, or immediately if stdout/stderr exceeds 1000000 characters.
+With none present, modsearch engines fail with `modsearch CLI not configured: set modsearchCli or MODSEARCH_CLI`. There is no hardcoded host path in v1.2.2. `@liustack/modsearch@^5.10.17` is installed in this package's `node_modules`, so `require.resolve()` normally finds `<pkg>/dsh/index.js` and the CLI at `<pkg>/dist/main.js`. The CLI child is killed after 70000ms, or immediately if stdout/stderr exceeds 1000000 characters.
 
 ## SearXNG
 

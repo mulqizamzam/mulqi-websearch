@@ -6,6 +6,8 @@
   "main": "lib/index.js",
   "exports": {
     ".": "./lib/index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
   "files": [
@@ -15,6 +17,8 @@
     "README.md",
     "NOTES.md",
     "docs",
+    "locale/*.json",
+    "icon.svg",
     "LICENSE"
   ],
   "keywords": [
@@ -46,7 +50,8 @@
   "author": "mulqizamzam",
   "license": "MIT",
   "engines": {
-    "node": ">=20"
+    "node": ">=20",
+    "dsh": "^0.2.3-alpha.2"
   },
   "scripts": {
     "check": "node --check lib/*.js",
@@ -58,15 +63,13 @@
       "patch": "./cordis.patch.yml"
     }
   },
+  "dependencies": {
+    "@liustack/modsearch": "^5.10.17",
+    "dsh-free-search": "file:../../agent-workspace/dsh-custom/plugins/dsh-free-search-chain"
+  },
   "peerDependencies": {
     "@deepseek-ai/dsh-launch-environment": "^0.2.1-rc.2 || ^0.2.3-alpha.2",
     "@deepseek-ai/dsh-tools": "^0.2.1-rc.2 || ^0.2.3-alpha.2",
-    "@deepseek-ai/dsh-web": "^0.2.1-rc.2 || ^0.2.3-alpha.2",
-    "dsh-free-search": "^0.4.24-chain.1"
-  },
-  "peerDependenciesMeta": {
-    "dsh-free-search": {
-      "optional": true
-    }
+    "@deepseek-ai/dsh-web": "^0.2.1-rc.2 || ^0.2.3-alpha.2"
   }
 }

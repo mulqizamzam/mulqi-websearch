@@ -38,7 +38,7 @@ for p in dsh-launch-environment dsh-tools schemastery dsh-web cordis; do
 done
 ```
 
-`dsh-free-search` is declared as an **optional peer dependency** (`^0.4.24-chain.1`), not a registry dependency. The engine library must come from the host's local checkout. The modsearch CLI is resolved separately — see [Configuration](CONFIGURATION.md#modsearch-cli-resolution).
+`dsh-free-search` is declared as a local `file:../../agent-workspace/dsh-custom/plugins/dsh-free-search-chain` dependency, and `@liustack/modsearch` as a registry dependency (`^5.10.17`). Both are installed into this package's `node_modules`; the active DSH profile only needs the `mulqi-websearch` bundle link. Change the local path before using this layout on another host. The modsearch CLI is resolved separately — see [Configuration](CONFIGURATION.md#modsearch-cli-resolution).
 
 ## 3. Register the bundle in the profile
 

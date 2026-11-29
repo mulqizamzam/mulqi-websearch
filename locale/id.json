@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Mulqi web search",
+    "description": "Satu provider pencarian dan fetch untuk ctx.web: 15 backend bergilir, fallback terbatas, fetch yang bisa dibatalkan, pemeriksa host publik, dan alat read_page yang dijaga."
+  }
+}
