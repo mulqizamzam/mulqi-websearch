@@ -112,7 +112,7 @@ Output: `ok`, `backend`, `content?`, `sources[]`, `truncated`, `attempts[]`. Fai
 | `engines` | string[] | no | Subset of backend ids; default all |
 | `query` | string | no | Default `DeepSeek Harness` |
 
-Output: `query`, `ok`, `total`, `elapsedMs`, `budgetMs`, `results[]`, `health[]`. The probe does not mutate scheduler health; `health[]` reflects prior searches.
+Output: `query`, `ok`, `total`, `elapsedMs`, `budgetMs`, `results[]`, `health[]`. Up to 4 engines are probed at once; `results[]` stays in ring order. The probe does not mutate scheduler health; `health[]` reflects prior searches.
 
 ### `platform_search`
 

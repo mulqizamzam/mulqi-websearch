@@ -851,3 +851,150 @@ test('child env allowlist adds only declared variables and blocks loader hooks',
     }
   }
 })
+/* ------------------------------------------------------------------ */
+/* Performance — bounded concurrency in probe and SearXNG walks          */
+/* ------------------------------------------------------------------ */
+
+test('free_search_test probes with bounded concurrency and stable order', async () => {
+  const backends = await import(new URL('../lib/backends.js', import.meta.url).href)
+  const saved = backends.BACKENDS.slice()
+  const ids = saved.slice(0, 6).map((backend) => backend.id)
+  backends.BACKENDS.length = 0
+  backends.BACKENDS.push(...ids.map((id) => ({
+    id, label: id, group: 'bench', time: false, timeoutMs: 2_000,
+    run: async function () {
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      return { sources: [{ url: 'https://example.test/' }], truncated: false }
+    },
+  })))
+  try {
+    const mod = await loadPlugin()
+    const { ctx, registered } = fakeContext()
+    mod.apply(ctx, {})
+    const probe = registered.tools.find((tool) => tool.name === 'free_search_test')
+    const started = Date.now()
+    const value = await probe.execute({ engines: ids }, { signal: undefined })
+    const elapsed = Date.now() - started
+    assert.equal(value.ok, 6)
+    assert.deepEqual(value.results.map((row) => row.id), ids)
+    assert.ok(elapsed < 700, 'six 150ms probes must not run serially: ' + elapsed + 'ms')
+  } finally {
+    backends.BACKENDS.length = 0
+    backends.BACKENDS.push(...saved)
+  }
+})
+
+test('a mid-run abort stops free_search_test from starting more probes', async () => {
+  const backends = await import(new URL('../lib/backends.js', import.meta.url).href)
+  const saved = backends.BACKENDS.slice()
+  const ids = saved.slice(0, 6).map((backend) => backend.id)
+  let starts = 0
+  backends.BACKENDS.length = 0
+  backends.BACKENDS.push(...ids.map((id) => ({
+    id, label: id, group: 'bench', time: false, timeoutMs: 2_000,
+    run: async function () {
+      starts += 1
+      await new Promise((resolve) => setTimeout(resolve, 250))
+      return { sources: [{ url: 'https://example.test/' }], truncated: false }
+    },
+  })))
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 30)
+  try {
+    const mod = await loadPlugin()
+    const { ctx, registered } = fakeContext()
+    mod.apply(ctx, {})
+    const probe = registered.tools.find((tool) => tool.name === 'free_search_test')
+    await assert.rejects(
+      () => probe.execute({ engines: ids }, { signal: controller.signal }),
+      (error) => error.code === 'MULQI_ABORTED' && /probe aborted/.test(error.message),
+    )
+    assert.ok(starts <= 4, 'bounded workers must not start all six probes: ' + starts)
+  } finally {
+    clearTimeout(timer)
+    backends.BACKENDS.length = 0
+    backends.BACKENDS.push(...saved)
+  }
+})
+
+test('SearXNG walks instances with bounded concurrency and ordered errors', async () => {
+  const backends = await import(new URL('../lib/backends.js', import.meta.url).href)
+  const originalFetch = globalThis.fetch
+  const stamp = Date.now()
+  const bases = Array.from({ length: 6 }, (_, index) => 'https://searx-perf-' + index + '-' + stamp + '.test')
+  globalThis.fetch = async function () {
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    return { status: 500, headers: { get: () => 'text/plain' }, text: async () => 'server error' }
+  }
+  try {
+    const started = Date.now()
+    await assert.rejects(
+      () => backends.searxngSearch('q', 5, { options: { searxngInstances: bases } }),
+      (error) => {
+        for (const base of bases) assert.ok(error.message.includes(base), base + ' must appear in errors')
+        return /all SearXNG instances failed/.test(error.message)
+      },
+    )
+    const elapsed = Date.now() - started
+    assert.ok(elapsed < 700, 'six 150ms instances must not run serially: ' + elapsed + 'ms')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('SearXNG honors an already-aborted signal without touching the network', async () => {
+  const backends = await import(new URL('../lib/backends.js', import.meta.url).href)
+  const originalFetch = globalThis.fetch
+  let calls = 0
+  globalThis.fetch = async function () { calls += 1; return { status: 500 } }
+  const controller = new AbortController()
+  controller.abort()
+  const bases = ['https://searx-aborted.test']
+  try {
+    await assert.rejects(
+      () => backends.searxngSearch('q', 5, { options: { searxngInstances: bases } }, controller.signal),
+      (error) => error.code === 'MULQI_ABORTED' && /aborted/.test(error.message),
+    )
+    assert.equal(calls, 0, 'a pre-aborted walk must not send a request')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+test('SearXNG first success cancels remaining instance probes', async () => {
+  const backends = await import(new URL('../lib/backends.js', import.meta.url).href)
+  const originalFetch = globalThis.fetch
+  const stamp = Date.now()
+  const bases = Array.from({ length: 6 }, (_, index) => 'https://searx-win-' + index + '-' + stamp + '.test')
+  let calls = 0
+  globalThis.fetch = async function (url, init) {
+    calls += 1
+    const winner = url.includes('searx-win-2-')
+    await new Promise(function (resolve, reject) {
+      const timer = setTimeout(resolve, winner ? 40 : 300)
+      init.signal?.addEventListener('abort', function () {
+        clearTimeout(timer)
+        const error = new Error('aborted')
+        error.name = 'AbortError'
+        reject(error)
+      }, { once: true })
+    })
+    if (winner) {
+      return {
+        status: 200,
+        headers: { get: () => 'application/json' },
+        text: async () => JSON.stringify({ results: [{ url: 'https://hit.test/' }] }),
+      }
+    }
+    return { status: 500, headers: { get: () => 'text/plain' }, text: async () => 'error' }
+  }
+  try {
+    const started = Date.now()
+    const result = await backends.searxngSearch('q', 5, { options: { searxngInstances: bases } })
+    assert.equal(result.sources[0].url, 'https://hit.test/')
+    assert.ok(Date.now() - started < 200, 'a winning instance must cancel pending probes')
+    assert.ok(calls <= 4, 'bounded workers must not contact every instance: ' + calls)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+

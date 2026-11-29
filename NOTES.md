@@ -163,6 +163,26 @@ Gunakan `Object.keys(PLATFORMS)`.
   tidak berpengaruh karena `execute()` memanggil scheduler langsung. Durasi
   suite 15.7s → 0.94s (21 test).
 
+## Optimasi performa terukur (v1.2.2)
+
+Dua bottleneck sudah dibuktikan dengan benchmark offline, bukan dugaan:
+
+- `free_search_test` dulu menjalankan engine satu per satu: 8 engine x 120ms
+  = 966ms. Worker pool 4 konkuren menghasilkan 243ms dengan urutan `results[]`
+  tetap sama. Anggaran 90s tidak berubah; abort saat jalan menghentikan worker
+  sebelum memulai engine berikutnya.
+- Walker SearXNG dulu menanyai instance satu per satu: 6 x 200ms = 1205ms.
+  Probe dua fase (live lalu cooling) dengan 4 konkuren menghasilkan 403ms;
+  keenam error tetap lengkap dan terurut, dan sukses pertama membatalkan
+  request lain.
+- Kandidat yang diukur tapi **tidak** diubah: konkatenasi string 5000 chunk
+  0.40ms (vs `join()` 0.72ms), jadi V8 rope sudah cukup; `readCapped()` 51ms
+  vs `text()` mentah 12ms untuk 200KB — selisihnya kecil dibanding latency
+  jaringan. Mengubah keduanya menambah kompleksitas tanpa dampak nyata.
+- `npm run verify`: 40 test 1617ms sebelum, 45 test 2120ms sesudah (5 test
+  baru mengunci konkurensi, urutan, abort saat jalan, dan abort sebelum jalan).
+
+
 ## Aturan operasional
 
 - Node menyelesaikan modul dari **realpath**, jadi direktori plugin butuh

@@ -61,7 +61,7 @@ Ten search engines are reused from `dsh-free-search`: `searchBing`, `searchDdgHt
 | Per-attempt timeout | `min(backend.timeoutMs, remaining budget)` | `lib/scheduler.js:190` |
 | Abort propagation | `withAbortTimeout()` aborts its internal `AbortController` on timeout or upstream abort | `lib/scheduler.js:35` |
 | Tool deadline | 120000ms declared on every tool | `lib/index.js:41,335` |
-| Probe run | `TEST_BUDGET_MS` 90000ms, per-engine `min(timeoutMs, 25000ms, remaining)` | `lib/index.js:43,47,387,402` |
+| Probe run | `TEST_BUDGET_MS` 90000ms, per-engine `min(timeoutMs, 25000ms, remaining)`, 4 concurrent workers; `results[]` keeps ring order | `lib/index.js:43,47,387,402` |
 | Fetch deadline | `fetchTimeoutMs`, default 100000ms, clamped <= 115000ms | `lib/index.js:42,215` |
 | Fetch body | `maxBodyChars`, default 200000 chars, stream cut at cap | `lib/index.js:40,90` |
 | Search content / X summary | `maxBodyChars` via `capString()` | `lib/index.js:150` |
@@ -84,7 +84,7 @@ If HTTP fails for a reason other than abort or a `FETCH_*` policy error, the mod
 
 ## SearXNG walker
 
-Public SearXNG instances commonly refuse the JSON API with `403`/`429`, an anti-bot HTML page, or `200 text/html` with JSON disabled. The dedicated walker (`lib/backends.js:416`) bounds the whole attempt to 12000ms with 6000ms per instance and remembers instances that refused for 600000ms. `classifySearxngResponse()` is exported and pure: it distinguishes real JSON results, zero results, `403`/`429`, anti-bot bodies (regex at `lib/backends.js:345`), and disabled JSON. Time windows are mapped through `resolveTimeRangeDays()` → `approximateTimeRange()` → `SEARXNG_TIME` (`day` <= 2 days, `week` <= 14, `month` <= 90, else `year`).
+Public SearXNG instances commonly refuse the JSON API with `403`/`429`, an anti-bot HTML page, or `200 text/html` with JSON disabled. The dedicated walker (`lib/backends.js:416`) bounds the whole attempt to 12000ms with 6000ms per instance and remembers instances that refused for 600000ms. It probes live instances first, then cooling ones, at most 4 at a time; the first success cancels pending requests. Outcome order in error reports stays deterministic. `classifySearxngResponse()` is exported and pure: it distinguishes real JSON results, zero results, `403`/`429`, anti-bot bodies (regex at `lib/backends.js:345`), and disabled JSON. Time windows are mapped through `resolveTimeRangeDays()` → `approximateTimeRange()` → `SEARXNG_TIME` (`day` <= 2 days, `week` <= 14, `month` <= 90, else `year`).
 
 ## Known limits
 
