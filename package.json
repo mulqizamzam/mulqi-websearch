@@ -12,6 +12,7 @@
   },
   "files": [
     "lib",
+    "vendor",
     "test",
     "cordis.patch.yml",
     "README.md",
@@ -50,7 +51,7 @@
   "author": "mulqizamzam",
   "license": "MIT",
   "engines": {
-    "node": ">=20",
+    "node": "^24.22.3 || >=26.13.1",
     "dsh": "^0.2.3-alpha.2"
   },
   "scripts": {
@@ -65,11 +66,20 @@
   },
   "dependencies": {
     "@liustack/modsearch": "^5.10.17",
-    "dsh-free-search": "file:../../agent-workspace/dsh-custom/plugins/dsh-free-search-chain"
+    "dsh-free-search": "file:./vendor/dsh-free-search"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-launch-environment": "^0.2.1-rc.2 || ^0.2.3-alpha.2",
+    "@deepseek-ai/dsh-settings": "^0.2.1-rc.2 || ^0.2.3-alpha.2",
     "@deepseek-ai/dsh-tools": "^0.2.1-rc.2 || ^0.2.3-alpha.2",
-    "@deepseek-ai/dsh-web": "^0.2.1-rc.2 || ^0.2.3-alpha.2"
+    "@deepseek-ai/dsh-web": "^0.2.1-rc.2 || ^0.2.3-alpha.2",
+    "@deepseek-ai/schemastery": "^3.18.1"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-launch-environment": { "optional": true },
+    "@deepseek-ai/dsh-settings": { "optional": true },
+    "@deepseek-ai/dsh-tools": { "optional": true },
+    "@deepseek-ai/dsh-web": { "optional": true },
+    "@deepseek-ai/schemastery": { "optional": true }
   }
 }

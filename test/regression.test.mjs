@@ -352,6 +352,19 @@ test('modsearch CLI path honors the MODSEARCH_CLI env override', async () => {
   }
 })
 
+test('modsearch CLI resolves to the package bin by default', async () => {
+  const previous = process.env.MODSEARCH_CLI
+  delete process.env.MODSEARCH_CLI
+  try {
+    const { resolveModsearchCli } = await import(new URL('../lib/backends.js', import.meta.url).href)
+    const cli = resolveModsearchCli({})
+    assert.match(cli, /dist[\\/]main\.js$/)
+    assert.equal(existsSync(cli), true)
+  } finally {
+    if (previous !== undefined) process.env.MODSEARCH_CLI = previous
+  }
+})
+
 test('read_page caps the CLI envelope at maxBodyChars', async () => {
   const mod = await loadPlugin()
   const { ctx, registered } = fakeContext()
