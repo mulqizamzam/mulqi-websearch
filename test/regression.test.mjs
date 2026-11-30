@@ -451,6 +451,23 @@ test('an empty result is not an engine failure and does not start cooldown', asy
   )
 })
 
+test('concurrent failures do not inflate one backend cooldown', async () => {
+  const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
+  const failing = {
+    id: 'flaky', label: 'flaky', group: 'test', time: false, timeoutMs: 1000,
+    run: async () => { throw new Error('boom') },
+  }
+  const scheduler = new RoundRobinScheduler([failing], {
+    maxAttempts: 1, cooldownBaseMs: 30_000, searchBudgetMs: 1000,
+  })
+  const results = await Promise.allSettled([0, 1, 2].map(() =>
+    scheduler.search({ query: 'q' }, {}, {})))
+  assert.equal(results.filter((r) => r.status === 'rejected').length, 3)
+  const state = scheduler.state('flaky')
+  assert.equal(state.failures, 1, 'parallel searches must not multiply the failure count')
+  assert.ok(state.until - Date.now() <= 30_000, 'cooldown must stay at the first backoff step')
+})
+
 test('advanced_search rejects an unparseable timeRange before any network call', async () => {
   const mod = await loadPlugin()
   const { ctx, registered } = fakeContext()
