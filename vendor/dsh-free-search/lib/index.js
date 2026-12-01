@@ -385,7 +385,11 @@ async function fetchHtml(url, signal, acceptLang, engineLabel = "the search engi
   const html = await response.text();
   // 反爬验证页检测（HTTP 202 或验证关键字）。202 是 2xx，过得了 response.ok，只能靠正文识别
   if (response.status === 202 || /anomaly|captcha|unusual traffic|robot check/i.test(html.slice(0, 4000))) {
-    throw new Error(`${engineLabel} is rate-limited right now (anti-bot challenge, usually temporary) - another engine will be tried`);
+    const error = new Error(`${engineLabel} is rate-limited right now (anti-bot challenge, usually temporary) - another engine will be tried`);
+    // 确定性拒绝：同一出口 IP 重试只会烧预算/加深封锁。标记给调度器做长冷却。
+    error.code = "MULQI_BLOCKED";
+    error.blocked = true;
+    throw error;
   }
   return html;
 }
@@ -395,6 +399,8 @@ async function fetchHtml(url, signal, acceptLang, engineLabel = "the search engi
 async function fetchHtmlWithRetry(url, signal, acceptLang, engineLabel) {
   let lastError;
   const isRetryable = (error) => {
+    // A blocked egress never recovers inside one call: retrying is pure waste.
+    if (error?.blocked === true || error?.code === "MULQI_BLOCKED") return false;
     const message = error instanceof Error ? error.message : String(error);
     return !/^HTTP 4\d\d(?:\s|$)/.test(message);
   };

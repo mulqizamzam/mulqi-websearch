@@ -10,6 +10,7 @@ lib/result-cache.js      bounded single-flight TTL cache for search outcomes
 bench/bench.mjs          offline performance benchmark (fixture + mock-backend)
 test/regression.test.mjs core Node built-in tests
 test/perf-cache.test.mjs cache + parser performance regressions
+test/egress.test.mjs     failure taxonomy, block quarantine, tier ordering
 cordis.patch.yml         bundle patch
 docs/                    this documentation
 README.md                overview and navigation
@@ -36,7 +37,7 @@ node --check lib/backends.js lib/scheduler.js lib/index.js
 node --test test/regression.test.mjs
 ```
 
-At v1.3.0 the suite reports 57 tests (47 regression + 10 cache/parser), 0 failures, in about 2.0 seconds. It uses only `node:assert`, `node:http`, `node:test`, and temporary files — no test framework or new dependency. The first search test patches `RoundRobinScheduler.prototype.search` so the suite stays offline; overriding the provider does not work because `advanced_search.execute()` calls the scheduler directly.
+At v1.4.0 the suite reports 64 tests (47 regression + 10 cache/parser + 7 egress), 0 failures, in about 1.9 seconds. It uses only `node:assert`, `node:http`, `node:test`, and temporary files — no test framework or new dependency. The first search test patches `RoundRobinScheduler.prototype.search` so the suite stays offline; overriding the provider does not work because `advanced_search.execute()` calls the scheduler directly.
 
 ## What the tests lock
 

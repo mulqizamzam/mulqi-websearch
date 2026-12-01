@@ -224,3 +224,38 @@ node bench/bench.mjs --check            # gate kesetaraan parser vs referensi
   suite 47 → 57, 0 kegagalan.
 - Batas: cache in-memory per proses (lupa saat restart DSH); spawn CLI
   modsearch tetap per-call — warm child pool opsi berikutnya, belum dikerjakan.
+
+## Egress health v1.4.0 (2026-12-02)
+
+Fakta terukur (live, IP host ini): ddg & ddg-lite membalas HTTP 202 anti-bot
+dalam ~150 ms untuk SEMUA variasi header (UA/sec-fetch/cookie) — blokir
+berbasis IP/ASN, bukan fingerprint; bing 200 tapi halaman JS tanpa `b_algo`;
+searxng publik 429. Yang hidup: anysearch (~2 s), exa-mcp (~0,45 s),
+keenable (~0,5 s), modsearch (~3,7 s). Tidak ada IPv6 global, tidak ada
+proxy env → rotasi IP lokal mustahil, dan itu bukan yang dibutuhkan.
+
+- `lib/egress.js`: `classifyEngineFailure()` memisahkan `BLOCKED`
+  (MULQI_BLOCKED/anti-bot/HTTP 403/429/challenge) dari `FAILED` (network/5xx).
+  Tier biaya: `free-api`(0) → `scraper`(1) → `paid`(2) → `bridge`(3); kalau
+  egress dicurigai, scraper turun ke rank 4.
+- `lib/scheduler.js`: `markFail()` memakai jendela karantina terpisah — blokir
+  30 menit (dobel tiap blokir beruntun, maks 6 jam), gagal transien tetap
+  30 s–10 mnt. `order()` mengurutkan per tier dengan kursor rotasi per tier
+  (bukan per ring), `isEgressSuspicious()` = ≥2 scraper diblokir dalam 10 mnt.
+  Snapshot menambah `tier`, `blockedCount`, `lastBlockedAt`; attempts ditandai
+  `blocked: true`.
+- `vendor/dsh-free-search`: halaman anti-bot 202 melempar error dengan
+  `code = MULQI_BLOCKED` dan `fetchHtmlWithRetry()` TIDAK me-retry-nya.
+  Terukur: percobaan ddg 3461 ms → 136 ms (25×) — 202 datang 150 ms, sisanya
+  dulu 3 request + 2× tidur 1,5 s.
+- `lib/index.js`: cache tetap; `free_search_test` kini memberi makan health
+  map yang sama (`markOk`/`markFail`) dan mengembalikan `egress`
+  (`suspicious`, `blocked[]`, `advice`).
+- Hasil live: cold search dari IP terblokir mendarat di engine kuota
+  (exa-mcp 570 ms / keenable 500 ms) tanpa menyentuh scraper sama sekali;
+  rotasi dalam tier: anysearch → exa-mcp → keenable. `engine: 'ddg'` paksa =
+  136 ms blokir lalu fallback anysearch (total 1,7 s vs dulu 3,4 s+).
+- Suite 57 → 64 test (7 egress), 0 gagal. `bench/bench.mjs` tetap gate parser.
+- Sengaja TIDAK dibuat: pool proxy (tak ada proxy untuk diuji; kontraknya
+  `egress.proxies[]` di lapisan health yang sama saat proxy tersedia), dan
+  persistensi health lintas restart (probe/202 pertama cukup 150 ms).

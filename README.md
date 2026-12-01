@@ -4,7 +4,7 @@ One DeepSeek Harness (DSH) `ctx.web` plugin that replaces four bundles: `dsh-fre
 
 Those four each registered a provider with the same seam. The seam selects one id, so the rest sat idle. This plugin registers **one search provider** and **one fetch provider** that front every backend behind a round-robin ring with bounded fallback.
 
-**Current version:** 1.3.0 · **License:** MIT · **Runtime:** Node `^24.22.3 || >=26.13.1` · **Package:** ESM
+**Current version:** 1.4.0 · **License:** MIT · **Runtime:** Node `^24.22.3 || >=26.13.1` · **Package:** ESM
 
 ## Providers
 
@@ -28,6 +28,18 @@ The core `web_search` / `web_fetch` tools route through these providers once the
 ## Rotation in one paragraph
 
 Every search starts at the next engine in the ring (`cursor++`). Healthy engines are tried before cooling ones, capped by `maxAttempts` (default 6). A failure puts an engine on exponential cooldown from 30s to 10min; a legitimate zero-result answer does not. An explicit `engine` is tried first but still falls back on failure. `timeRange` prioritizes engines that honor a window. Abort always wins. A whole search has a 100000ms wall budget. See [Architecture](docs/ARCHITECTURE.md).
+
+## Egress-aware search (rate-limit survival)
+
+A datacenter IP is refused by some engines *deterministically* (DuckDuckGo: HTTP 202 anti-bot in ~150 ms for every header set; Bing: 200 with a JS-only page; public SearXNG: 429, all measured on this host). Retrying those paths is pure waste, so the scheduler:
+
+- classifies failures (`BLOCKED` vs `FAILED`) and never retries a refusal inside one call;
+- quarantines a blocked engine for 30 min (doubling to 6 h), not 30 s;
+- orders engines by cost tier — free quota API → IP-rate-limited scraper → paid key → CLI bridge — rotating inside a tier;
+- marks the egress suspicious after 2 scraper refusals in 10 min and tries scrapers last;
+- reports the state: `free_search_test` returns `egress.blocked` and `egress.advice`.
+
+Measured on this blocked host: a refused engine costs **136 ms instead of 3.4 s** (25× cheaper), and a cold search lands on a working quota engine (exa-mcp 570 ms, keenable 500 ms) instead of walking every scraper. Engine IP rotation is deliberately not implemented: the host has no IPv6 and no proxy pool, and inventing a proxy layer without one would be untestable. When proxies exist, they plug in as an `egress.proxies[]` pool at the same health layer.
 
 ## Performance
 
@@ -72,7 +84,7 @@ Internal working notes remain in [NOTES.md](NOTES.md).
 
 ## Verification status
 
-At v1.3.0, `npm run verify` passes 57 tests, 0 failures, in about 2.0 seconds. Live probes on this host (v1.2.2): Exa MCP search returned 3 sources in 604ms; `example.com` fetch returned status 200 with a 500-character capped body and `truncated: true`; a 100000-character search summary and a 100000-character X summary were both capped to 500 characters with `truncated: true`. Run your own checks after installation — see [Quick Start](docs/QUICKSTART.md).
+At v1.4.0, `npm run verify` passes 64 tests, 0 failures, in about 1.9 seconds. Live probes on this host (v1.2.2): Exa MCP search returned 3 sources in 604ms; `example.com` fetch returned status 200 with a 500-character capped body and `truncated: true`; a 100000-character search summary and a 100000-character X summary were both capped to 500 characters with `truncated: true`. Run your own checks after installation — see [Quick Start](docs/QUICKSTART.md).
 
 ## Repository
 

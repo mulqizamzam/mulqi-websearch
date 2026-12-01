@@ -25,6 +25,10 @@ The `ctx.web` seam itself has only two config keys:
 | `cooldownMaxMs` | number | 600000 | Cooldown ceiling |
 | `fetchTimeoutMs` | number | 100000 | Fetch deadline; clamped to <= 115000 |
 | `searchCacheTtlMs` | number | 60000 | In-memory TTL for successful search outcomes; `0` disables the cache, values clamp to <= 600000 |
+| `blockedCooldownBaseMs` | number | 1800000 | Quarantine for an engine that refused the egress (anti-bot/403/429); doubles per consecutive refusal |
+| `blockedCooldownMaxMs` | number | 21600000 | Quarantine ceiling for refused engines |
+| `suspicionWindowMs` | number | 600000 | Window in which scraper refusals count towards egress suspicion |
+| `suspicionThreshold` | number | 2 | Scrapers refused inside the window that mark the egress suspicious |
 | `maxBodyChars` | number | 200000 | Character cap for HTTP body, search `content`, and modsearch page/X `summary` |
 | `region` | string | unset | Forwarded to DuckDuckGo HTML |
 | `lang` | string | unset | Forwarded to DuckDuckGo HTML, Bing, and `platform_search` |
@@ -62,6 +66,21 @@ Full example:
     keys:
       TAVILY_API_KEY: "..."
 ```
+
+## Egress health
+
+Search engines are split into cost tiers (`lib/egress.js`), tried cheapest reliable capacity first:
+
+| Tier | Engines | Why |
+|---|---|---|
+| `free-api` | anysearch, exa-mcp, keenable, (modsearch is `bridge`) | free quota; their limits are per key/quota, not per IP |
+| `scraper` | ddg, ddg-lite, bing, searxng | free but rate-limited by the egress IP |
+| `paid` | tavily, exa, tinyfish, firecrawl, monid, perplexity, deepseek-official | reliable, costs money per call |
+| `bridge` | modsearch | free, but a slow CLI with its own internal fallback |
+
+A refusal (`BLOCKED`: HTTP 202 anti-bot, 403, 429, challenge page) is treated as deterministic: it is never retried inside one call and quarantines the engine for `blockedCooldownBaseMs` (30 min), doubling per consecutive refusal up to `blockedCooldownMaxMs` (6 h). A transient failure keeps the 30s–10min backoff. After `suspicionThreshold` scrapers were refused within `suspicionWindowMs`, the egress is marked suspicious and every scraper is tried only after all other tiers.
+
+`free_search_test` exposes this state: `egress.blocked` lists quarantined engines and `egress.advice` says what still works. From a datacenter IP the measured reality is: DuckDuckGo answers 202 for every header set (~150 ms), Bing returns a JS-only page, public SearXNG answers 429 — while anysearch, exa-mcp and keenable keep serving results. Rotation of exit IPs is deliberately out of scope: no local IPv6 and no proxy pool exist here, so the plugin prefers quota engines instead of pretending code can create capacity.
 
 ## Search result cache
 

@@ -1,6 +1,6 @@
 # Architecture
 
-Describes the implementation at v1.2.2. Every path and constant below is read from source.
+Describes the implementation at v1.4.0. Every path and constant below is read from source.
 
 ## Components
 
@@ -9,7 +9,9 @@ Describes the implementation at v1.2.2. Every path and constant below is read fr
 | `lib/index.js` | Plugin entry: `apply(ctx, config)`, provider registration, tool registration, key resolution, HTTP fetch, output shaping |
 | `lib/scheduler.js` | `RoundRobinScheduler`, ring ordering, cooldowns, wall budget, `withAbortTimeout()` |
 | `lib/net-policy.js` | `assertPublicUrl()`, `fetchPublic()` — URL/DNS/redirect guard for model-supplied fetch targets |
-| `lib/backends.js` | Backend descriptors, locally implemented private engines, modsearch CLI bridge, SearXNG walker, result normalization |
+| `lib/backends.js` | Backend descriptors (+ cost tier), locally implemented private engines, modsearch CLI bridge, SearXNG walker, result normalization |
+| `lib/egress.js` | Failure taxonomy (`BLOCKED` vs `FAILED`), cost tiers, suspicious-egress ranking |
+| `lib/result-cache.js` | Bounded single-flight TTL cache for successful search outcomes |
 | `cordis.patch.yml` | Bundle patch: inserts the plugin, pins `web.searchProvider` and `web.fetchProvider` |
 
 The plugin declares `inject = ['web']`. Inside `apply()` it uses `ctx.inject(['tools'], ...)` to register five tools. Provider registration returns a disposer from `ctx.effect()`, so disposal is handled by the host.
@@ -41,7 +43,8 @@ Ten search engines are reused from `dsh-free-search`: `searchBing`, `searchDdgHt
    - filter out unusable backends — a backend with `key` needs a non-empty key string;
    - rotate the ring by `cursor++`;
    - split into healthy and cooling;
-   - explicit `engine` first, else time-capable engines first when `timeRange` is set, else healthy then cooling;
+   - order healthy engines by cost tier — `free-api` (0) → `scraper` (1) → `paid` (2) → `bridge` (3) — rotating inside each tier with its own cursor; when the egress looks blocked (`isEgressSuspicious()`), every `scraper` drops behind all other tiers;
+   - explicit `engine` first, else time-capable engines first when `timeRange` is set, else the tier order;
    - deduplicate by id and cut at `maxAttempts`.
 4. `RoundRobinScheduler.search()` (`lib/scheduler.js:163`) computes `deadline = Date.now() + searchBudgetMs`, then walks the queue. Each attempt is run through `withAbortTimeout()` with `min(backend.timeoutMs, remainingBudget)`.
 5. `normalizeResult()` filters sources to those with a non-empty `url` string, maps `url`/`title`/`snippet`/`publishedAt`, and includes `content` only when it is a non-empty trimmed string.
@@ -50,7 +53,12 @@ Ten search engines are reused from `dsh-free-search`: `searchBing`, `searchDdgHt
 
 ## Cooldown
 
-`markFail()` (`lib/scheduler.js:97`) increments `failures` and sets `until = now + min(cooldownBaseMs * 2 ** (failures - 1), cooldownMaxMs)`. Defaults: base 30000ms, max 600000ms, so 30s → 60s → 120s → 240s → 480s → 600s. `markOk()` resets `failures`, `until`, and `lastError`. Cooling engines are moved behind healthy ones, never removed. Health state is per-process and in-memory; a restart resets it.
+`markFail()` classifies the failure first (`classifyEngineFailure()` in `lib/egress.js`).
+
+- `FAILED` (network error, 5xx, timeout) increments `failures` and sets `until = now + min(cooldownBaseMs * 2 ** (failures - 1), cooldownMaxMs)`. Defaults: base 30000ms, max 600000ms, so 30s → 60s → 120s → 240s → 480s → 600s.
+- `BLOCKED` (anti-bot 202, 403, 429, challenge page, `MULQI_BLOCKED`) increments `blockedCount` and sets `blockedUntil = now + min(blockedCooldownBaseMs * 2 ** (blockedCount - 1), blockedCooldownMaxMs)`. Defaults: base 30 min, max 6 h. A refusal is deterministic — the same egress is refused again a second later — so it must not be retried inside one call and must not be retried for minutes.
+
+`markOk()` resets `failures`, `until`, `blockedUntil`, `blockedCount`, and `lastError`. Cooling engines (either window) are moved behind healthy ones, never removed. Health state is per-process and in-memory; a restart resets it, and the first probe or search re-learns in ~150 ms per refused engine because anti-bot pages arrive immediately.
 
 ## Termination guarantees
 
@@ -89,7 +97,7 @@ Public SearXNG instances commonly refuse the JSON API with `403`/`429`, an anti-
 ## Known limits
 
 - Health state is process-local, not persisted.
-- `free_search_test` probes engines directly and does not mutate scheduler health; its `health` field is a snapshot of past searches, not a record of the probe itself.
+- `free_search_test` probes engines directly and feeds the same health map the scheduler reads (`markOk()` / `markFail()`), so one probe warms the ring and its `egress` field lists engines currently quarantined as blocked. A zero-source probe result is not a failure and starts no cooldown.
 - `engine` is a preference, not a hard pin: the ring still falls back to other engines on failure.
 - `timeRange` is honored only by engines marked `time: true`; other engines are best effort.
 - The `dsh-free-search` dependency is a local `link:` specifier. See [Installation](INSTALLATION.md).
