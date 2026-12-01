@@ -1,0 +1,49 @@
+{
+  "node": "v24.22.3",
+  "platform": "linux",
+  "metrics": {
+    "parse.ddg": {
+      "medianMs": 3.177643,
+      "pageBytes": 873871,
+      "runs": 20
+    },
+    "parse.bing": {
+      "medianMs": 1.895225,
+      "pageBytes": 864750,
+      "runs": 20
+    },
+    "parse.ddg-lite": {
+      "medianMs": 1.972027,
+      "pageBytes": 865441,
+      "runs": 20
+    },
+    "pipeline.search": {
+      "medianMs": 0.064501,
+      "runs": 50
+    },
+    "pipeline.repeat10": {
+      "wallMs": 150.15351,
+      "engineCalls": 1
+    },
+    "pipeline.parallel8": {
+      "wallMs": 150.962421,
+      "engineCalls": 8
+    },
+    "pipeline.parallel8identical": {
+      "wallMs": 150.544915,
+      "engineCalls": 1
+    },
+    "io.fetch200kb": {
+      "medianMs": 20.13637,
+      "runs": 20
+    },
+    "cache.size500": {
+      "entries": 50,
+      "fillMs": 2.324731,
+      "capped": true
+    }
+  },
+  "notes": [
+    "saved fixture references: ddg, bing, ddgLite"
+  ]
+}

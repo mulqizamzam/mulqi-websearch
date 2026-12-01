@@ -1,0 +1,30 @@
+{
+ "sources": [
+  {
+   "url": "https://site0.example/doc0",
+   "title": "Title 0",
+   "snippet": "Snippet 0 with & entities and filler"
+  },
+  {
+   "url": "https://site1.example/doc1",
+   "title": "Title 1",
+   "snippet": "Snippet 1 with & entities and filler"
+  },
+  {
+   "url": "https://site2.example/doc2",
+   "title": "Title 2",
+   "snippet": "Snippet 2 with & entities and filler"
+  },
+  {
+   "url": "https://site3.example/doc3",
+   "title": "Title 3",
+   "snippet": "Snippet 3 with & entities and filler"
+  },
+  {
+   "url": "https://site4.example/doc4",
+   "title": "Title 4",
+   "snippet": "Snippet 4 with & entities and filler"
+  }
+ ],
+ "truncated": false
+}

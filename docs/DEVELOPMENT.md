@@ -6,7 +6,10 @@
 lib/index.js             plugin entry, providers, tools, key resolution, HTTP fetch
 lib/scheduler.js         ring, cooldown, wall budget, abort helper
 lib/backends.js          descriptors, private engines, CLI bridge, SearXNG walker
-test/regression.test.mjs 19 Node built-in tests
+lib/result-cache.js      bounded single-flight TTL cache for search outcomes
+bench/bench.mjs          offline performance benchmark (fixture + mock-backend)
+test/regression.test.mjs core Node built-in tests
+test/perf-cache.test.mjs cache + parser performance regressions
 cordis.patch.yml         bundle patch
 docs/                    this documentation
 README.md                overview and navigation
@@ -19,9 +22,11 @@ package.json             manifest, scripts, peer dependencies
 ## Scripts
 
 ```bash
-npm run check    # node --check on all three lib files
-npm test         # node --test test/regression.test.mjs
+npm run check    # node --check on all lib files
+npm test         # node --test test/
 npm run verify   # check + test
+node bench/bench.mjs --save   # write fixture references (before a parser change)
+node bench/bench.mjs --check  # verify parse output equals the saved references
 ```
 
 Direct equivalents:
@@ -31,7 +36,7 @@ node --check lib/backends.js lib/scheduler.js lib/index.js
 node --test test/regression.test.mjs
 ```
 
-At v1.2.2 the suite reports 40 tests, 0 failures, in about 1.5 seconds. It uses only `node:assert`, `node:http`, `node:test`, and temporary files — no test framework or new dependency. The first search test patches `RoundRobinScheduler.prototype.search` so the suite stays offline; overriding the provider does not work because `advanced_search.execute()` calls the scheduler directly.
+At v1.3.0 the suite reports 57 tests (47 regression + 10 cache/parser), 0 failures, in about 2.0 seconds. It uses only `node:assert`, `node:http`, `node:test`, and temporary files — no test framework or new dependency. The first search test patches `RoundRobinScheduler.prototype.search` so the suite stays offline; overriding the provider does not work because `advanced_search.execute()` calls the scheduler directly.
 
 ## What the tests lock
 

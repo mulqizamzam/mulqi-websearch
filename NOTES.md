@@ -196,6 +196,31 @@ Dua bottleneck sudah dibuktikan dengan benchmark offline, bukan dugaan:
 ## Perintah uji
 
 ```
-node --check lib/backends.js lib/scheduler.js lib/index.js
-node --test test/regression.test.mjs    # 40 tests
+node --check lib/*.js vendor/dsh-free-search/lib/index.js
+node --test test/                       # 57 tests
+node bench/bench.mjs --check            # gate kesetaraan parser vs referensi
 ```
+
+## Performa v1.3.0 (2026-12-02)
+
+- `lib/result-cache.js`: cache outcome pencarian ternormalisasi — LRU 50 entri,
+  TTL default 60s (`searchCacheTtlMs`; `0` menonaktifkan, clamp 10 menit).
+  Single-flight: panggilan identik paralel berbagi satu attempt. Kegagalan tak
+  pernah di-cache; signal abort mem-bypass cache (semantik scheduler utuh).
+  Key cache memakai presence key (bukan nilai secret) + opsi lokal
+  (lang/bingMarket/safeSearch/region/searxngInstances/modsearchCli).
+- Parser HTML ddg/ddg-lite/bing di `vendor/dsh-free-search/lib/index.js`:
+  scan `exec` + early exit di cap hasil (halaman ~1MB tak di-parse penuh);
+  regex fused url+title untuk DDG. Gate kesetaraan diferensial:
+  `node bench/bench.mjs --save` (parser lama) lalu `--check` (parser baru);
+  referensi di `bench/results/fixture-*.json`.
+- `resolveModsearchCli()` memo path manifest per proses.
+- Angka offline (median 20 run, fixture 853KB): parse ddg 2.81→0.39 ms (7.3×),
+  bing 2.15→0.30 ms (7.1×), ddg-lite 0.51→0.43 ms (netral). 10 query identik
+  serial: 1505 ms/10 call → 151 ms/1 call. 8 query identik paralel: 8 call →
+  1 call. Fetch lokal 200KB: 15.3→16.6 ms tanpa regres (A/B sekuensial; kode
+  fetch tak tersentuh).
+- `bench/bench.mjs` (harness offline) + `test/perf-cache.test.mjs` (10 test);
+  suite 47 → 57, 0 kegagalan.
+- Batas: cache in-memory per proses (lupa saat restart DSH); spawn CLI
+  modsearch tetap per-call — warm child pool opsi berikutnya, belum dikerjakan.

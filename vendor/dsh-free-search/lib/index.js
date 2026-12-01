@@ -307,6 +307,13 @@ function stripTags(html) {
   return decodeEntities(String(html).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
 }
 
+// Precompiled patterns for searchBing (declared here so the function body
+// stays short; same shapes as the old inline literals).
+const BING_BLOCK = /<li class="b_algo"[\s\S]*?<\/li>/g;
+const BING_HREF = /<a[^>]*href="(https?:\/\/[^"]+)"/;
+const BING_TITLE = /<h2[^>]*>[\s\S]*?<a[^>]*>(.*?)<\/a>[\s\S]*?<\/h2>/;
+const BING_SNIPPET = /<p[^>]*>([\s\S]*?)<\/p>/;
+
 function extractDdgUrl(rel) {
   if (!rel) return null;
   const m = rel.match(/uddg=([^&]+)/);
@@ -409,6 +416,14 @@ async function fetchHtmlWithRetry(url, signal, acceptLang, engineLabel) {
   throw lastError ?? new Error("fetch failed");
 }
 
+// Precompiled patterns: the page scan (global block regex) dominates parse CPU.
+// exec + early exit stops the scan once the result cap is filled, instead of
+// re-matching every block of a ~1MB page. Fused url+title keeps one pass.
+const DDG_BLOCK = /<div class="result results_links[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/g;
+const DDG_URL_TITLE = /<a[^>]*class="result__a"[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/;
+const DDG_SNIPPET = /<a[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/a>/;
+const DDG_DATE = /<span[^>]*>\s*([\dT:.+-]+)\s*<\/span>/;
+
 async function searchDdgHtml(query, maxResults, options, signal) {
   const params = new URLSearchParams({ q: query });
   if (options?.region) params.set("kl", options.region);
@@ -421,23 +436,31 @@ async function searchDdgHtml(query, maxResults, options, signal) {
     if (df) params.set("df", df);
   }
   const html = await fetchHtmlWithRetry(`${DDG_HTML_URL}?${params}`, signal, undefined, "DuckDuckGo");
-  const blocks = html.match(/<div class="result results_links[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/g) ?? [];
+  const cap = normalizeResultLimit(maxResults);
+  if (cap === 0) return { sources: [], truncated: false };
   const sources = [];
-  for (const block of blocks) {
-    const urlMatch = block.match(/<a[^>]*class="result__a"[^>]*href="([^"]*)"/);
-    const titleMatch = block.match(/<a[^>]*class="result__a"[^>]*>(.*?)<\/a>/);
-    const snippetMatch = block.match(/<a[^>]*class="result__snippet"[^>]*>(.*?)<\/a>/);
-    const dateMatch = block.match(/<span[^>]*>\s*([\dT:.+-]+)\s*<\/span>/);
-    const url = extractDdgUrl(urlMatch?.[1]);
-    if (!url) continue;
+  const seen = new Set();
+  let match;
+  DDG_BLOCK.lastIndex = 0;
+  while ((match = DDG_BLOCK.exec(html)) !== null && sources.length < cap) {
+    const block = match[0];
+    const urlMatch = block.match(DDG_URL_TITLE);
+    if (!urlMatch) continue;
+    const url = extractDdgUrl(urlMatch[1]);
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    const snippetMatch = block.match(DDG_SNIPPET);
+    const dateMatch = block.match(DDG_DATE);
     sources.push({
       url,
-      ...(titleMatch ? { title: stripTags(titleMatch[1]) } : {}),
+      // urlMatch[2] is always defined when the fused regex matched (possibly ""),
+      // mirroring the old separate titleMatch so the field presence stays identical.
+      ...(urlMatch[2] !== undefined ? { title: stripTags(urlMatch[2]) } : {}),
       ...(snippetMatch ? { snippet: stripTags(snippetMatch[1]) } : {}),
       ...(dateMatch ? { publishedAt: dateMatch[1] } : {}),
     });
   }
-  return { sources: uniqueSources(sources, maxResults ?? 10), truncated: false };
+  return { sources, truncated: false };
 }
 
 async function searchDdgLite(query, maxResults, options, signal) {
@@ -450,24 +473,36 @@ async function searchDdgLite(query, maxResults, options, signal) {
     if (df) params.set("df", df);
   }
   const html = await fetchHtmlWithRetry(`${DDG_LITE_URL}?${params}`, signal, undefined, "DuckDuckGo Lite");
-  const linkMatches = html.match(/<a[^>]*class=['"]result-link['"][^>]*>[\s\S]*?<\/a>/g) ?? [];
+  const cap = normalizeResultLimit(maxResults);
+  if (cap === 0) return { sources: [], truncated: false };
+  // Snippets stay paired by position with the link sequence (snippet i belongs
+  // to link i), so the snippet list is still matched up front; only the link
+  // scan becomes lazy with early exit at the cap.
+  const DDG_LITE_LINK = /<a[^>]*class=['"]result-link['"][^>]*>[\s\S]*?<\/a>/g;
   const snippetMatches = html.match(/class=['"]result-snippet['"][^>]*>([\s\S]*?)<\/td>/g) ?? [];
   const sources = [];
-  for (let i = 0; i < linkMatches.length; i++) {
-    const tag = linkMatches[i];
+  const seen = new Set();
+  let index = 0;
+  let match;
+  DDG_LITE_LINK.lastIndex = 0;
+  while ((match = DDG_LITE_LINK.exec(html)) !== null) {
+    const tag = match[0];
+    const snippet = snippetMatches[index]?.match(/class=['"]result-snippet['"][^>]*>([\s\S]*?)<\/td>/)?.[1];
+    index += 1;
     const hrefMatch = tag.match(/href="([^"]*)"/);
-    const titleMatch = tag.match(/class=['"]result-link['"][^>]*>(.*?)<\/a>/);
     if (!hrefMatch) continue;
     const url = extractDdgUrl(hrefMatch[1]);
-    if (!url) continue;
-    const snippet = snippetMatches[i]?.match(/class=['"]result-snippet['"][^>]*>([\s\S]*?)<\/td>/)?.[1];
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    const titleMatch = tag.match(/class=['"]result-link['"][^>]*>(.*?)<\/a>/);
     sources.push({
       url,
       ...(titleMatch ? { title: stripTags(titleMatch[1]) } : {}),
       ...(snippet ? { snippet: stripTags(snippet) } : {}),
     });
+    if (sources.length >= cap) break;
   }
-  return { sources: uniqueSources(sources, maxResults ?? 10), truncated: false };
+  return { sources, truncated: false };
 }
 
 async function searchBing(query, maxResults, options, signal) {
@@ -484,20 +519,26 @@ async function searchBing(query, maxResults, options, signal) {
   else if (adlt === "moderate") params.set("adlt", "moderate");
   else if (adlt === "strict") params.set("adlt", "strict");
   const html = await fetchHtmlWithRetry(`${BING_URL}?${params}`, signal, acceptLang, "Bing");
-  const blocks = html.match(/<li class="b_algo"[\s\S]*?<\/li>/g) ?? [];
+  const cap = normalizeResultLimit(maxResults);
+  if (cap === 0) return { sources: [], truncated: false };
   const sources = [];
-  for (const block of blocks) {
-    const hrefMatch = block.match(/<a[^>]*href="(https?:\/\/[^"]+)"/);
-    const titleMatch = block.match(/<h2[^>]*>[\s\S]*?<a[^>]*>(.*?)<\/a>[\s\S]*?<\/h2>/);
-    const snippetMatch = block.match(/<p[^>]*>([\s\S]*?)<\/p>/);
-    if (!hrefMatch) continue;
+  const seen = new Set();
+  let match;
+  BING_BLOCK.lastIndex = 0;
+  while ((match = BING_BLOCK.exec(html)) !== null && sources.length < cap) {
+    const block = match[0];
+    const hrefMatch = block.match(BING_HREF);
+    if (!hrefMatch || seen.has(hrefMatch[1])) continue;
+    seen.add(hrefMatch[1]);
+    const titleMatch = block.match(BING_TITLE);
+    const snippetMatch = block.match(BING_SNIPPET);
     sources.push({
       url: hrefMatch[1],
       ...(titleMatch ? { title: stripTags(titleMatch[1]) } : {}),
       ...(snippetMatch ? { snippet: stripTags(snippetMatch[1]) } : {}),
     });
   }
-  return { sources: uniqueSources(sources, maxResults ?? 10), truncated: false };
+  return { sources, truncated: false };
 }
 
 //#region searxng (meta-search, free instances, auto-failover)

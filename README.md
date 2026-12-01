@@ -4,7 +4,7 @@ One DeepSeek Harness (DSH) `ctx.web` plugin that replaces four bundles: `dsh-fre
 
 Those four each registered a provider with the same seam. The seam selects one id, so the rest sat idle. This plugin registers **one search provider** and **one fetch provider** that front every backend behind a round-robin ring with bounded fallback.
 
-**Current version:** 1.2.2 · **License:** MIT · **Runtime:** Node `^24.22.3 || >=26.13.1` · **Package:** ESM
+**Current version:** 1.3.0 · **License:** MIT · **Runtime:** Node `^24.22.3 || >=26.13.1` · **Package:** ESM
 
 ## Providers
 
@@ -29,6 +29,33 @@ The core `web_search` / `web_fetch` tools route through these providers once the
 
 Every search starts at the next engine in the ring (`cursor++`). Healthy engines are tried before cooling ones, capped by `maxAttempts` (default 6). A failure puts an engine on exponential cooldown from 30s to 10min; a legitimate zero-result answer does not. An explicit `engine` is tried first but still falls back on failure. `timeRange` prioritizes engines that honor a window. Abort always wins. A whole search has a 100000ms wall budget. See [Architecture](docs/ARCHITECTURE.md).
 
+## Performance
+
+- **Search result cache** — successful normalized outcomes are kept in a
+  bounded in-memory cache (LRU 50 entries, default TTL 60s,
+  `searchCacheTtlMs: 0` disables). Repeated identical searches — a common LLM
+  pattern — hit the cache instead of re-running the network + parse pipeline.
+  Concurrent identical calls share one in-flight attempt (single-flight).
+  Failures are never cached; aborts bypass the cache.
+- **Early-exit HTML parsing** — DuckDuckGo/Bing/DuckDuckGo-Lite result pages
+  are scanned with `exec` and stop at the requested result cap instead of
+  re-matching every block of a ~1MB page.
+- **CLI path memo** — the modsearch manifest resolution runs once per process.
+
+Measured offline (`bench/bench.mjs`, 853KB fixture pages, median of 20 runs):
+
+| Workload | v1.2.2 | v1.3.0 |
+|---|---|---|
+| DDG HTML parse | 2.81 ms | 0.39 ms (7.3×) |
+| Bing HTML parse | 2.15 ms | 0.30 ms (7.1×) |
+| 10 serial identical searches (150 ms engine) | 1505 ms / 10 calls | 151 ms / 1 call |
+| 8 parallel identical searches | 8 engine calls | 1 engine call (single-flight) |
+| fetch 200KB local page | 15.3–15.9 ms | 15.5–16.6 ms (no regression) |
+
+Parser rewrites are gated by a differential check: `bench/bench.mjs --save`
+records reference output with the old parser, `--check` fails if the new
+parser's output differs.
+
 ## Documentation
 
 | Document | Contents |
@@ -45,7 +72,7 @@ Internal working notes remain in [NOTES.md](NOTES.md).
 
 ## Verification status
 
-At v1.2.2, `npm run verify` passed 45 tests, 0 failures, in about 2.1 seconds. Live probes on this host: Exa MCP search returned 3 sources in 604ms; `example.com` fetch returned status 200 with a 500-character capped body and `truncated: true`; a 100000-character search summary and a 100000-character X summary were both capped to 500 characters with `truncated: true`. Run your own checks after installation — see [Quick Start](docs/QUICKSTART.md).
+At v1.3.0, `npm run verify` passes 57 tests, 0 failures, in about 2.0 seconds. Live probes on this host (v1.2.2): Exa MCP search returned 3 sources in 604ms; `example.com` fetch returned status 200 with a 500-character capped body and `truncated: true`; a 100000-character search summary and a 100000-character X summary were both capped to 500 characters with `truncated: true`. Run your own checks after installation — see [Quick Start](docs/QUICKSTART.md).
 
 ## Repository
 

@@ -24,6 +24,7 @@ The `ctx.web` seam itself has only two config keys:
 | `cooldownBaseMs` | number | 30000 | First failure cooldown; doubles per failure |
 | `cooldownMaxMs` | number | 600000 | Cooldown ceiling |
 | `fetchTimeoutMs` | number | 100000 | Fetch deadline; clamped to <= 115000 |
+| `searchCacheTtlMs` | number | 60000 | In-memory TTL for successful search outcomes; `0` disables the cache, values clamp to <= 600000 |
 | `maxBodyChars` | number | 200000 | Character cap for HTTP body, search `content`, and modsearch page/X `summary` |
 | `region` | string | unset | Forwarded to DuckDuckGo HTML |
 | `lang` | string | unset | Forwarded to DuckDuckGo HTML, Bing, and `platform_search` |
@@ -61,6 +62,24 @@ Full example:
     keys:
       TAVILY_API_KEY: "..."
 ```
+
+## Search result cache
+
+Successful normalized search outcomes are kept in a bounded in-memory cache
+(`lib/result-cache.js`) and served to repeated identical searches instead of
+re-running the engine. The cache key covers query, maxResults, timeRange,
+engine, the key-presence fingerprint, and the localisation options
+(lang/bingMarket/safeSearch/region/searxngInstances/modsearchCli), so a
+settings change never reads a stale entry. Key **values** are never part of
+the key — only presence — so no secret is embedded in the key material.
+
+Bounds: LRU of 50 entries, per-entry TTL (`searchCacheTtlMs`, default 60s).
+Concurrent identical searches share one in-flight attempt (single-flight).
+Failures are never cached. An already-aborted caller signal bypasses the
+cache so the scheduler's abort semantics are unchanged. Cached hits return
+fresh clones; callers can never mutate the shared entry.
+
+Set `searchCacheTtlMs: 0` to restore strict per-call engine execution.
 
 ## API keys
 

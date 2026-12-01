@@ -1,0 +1,30 @@
+{
+ "sources": [
+  {
+   "url": "https://site0.example/doc0",
+   "title": "Lite 0",
+   "snippet": "Lite snippet 0 filler"
+  },
+  {
+   "url": "https://site1.example/doc1",
+   "title": "Lite 1",
+   "snippet": "Lite snippet 1 filler"
+  },
+  {
+   "url": "https://site2.example/doc2",
+   "title": "Lite 2",
+   "snippet": "Lite snippet 2 filler"
+  },
+  {
+   "url": "https://site3.example/doc3",
+   "title": "Lite 3",
+   "snippet": "Lite snippet 3 filler"
+  },
+  {
+   "url": "https://site4.example/doc4",
+   "title": "Lite 4",
+   "snippet": "Lite snippet 4 filler"
+  }
+ ],
+ "truncated": false
+}
