@@ -15,6 +15,7 @@
  *   --json   also write the metric table to a file
  */
 import { writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs'
+import { distillHtml } from '../lib/html-distill.js'
 import http from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
@@ -173,7 +174,7 @@ async function setupMocks() {
 async function benchIo() {
   const plugin = await import(new URL('../lib/index.js', import.meta.url).href + '#io' + Math.random())
   const { ctx, registered } = fakeContext()
-  plugin.apply(ctx, { networkPolicy: { allowPrivateHosts: true } })
+  plugin.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, fetchCacheTtlMs: 0 })
   const body = 'x'.repeat(200_000)
   const server = http.createServer((_req, res) => {
     res.writeHead(200, { 'content-type': 'text/plain' })
@@ -262,6 +263,11 @@ async function main() {
   }
 
   metrics['io.fetch200kb'] = { medianMs: await benchIo(), runs: 20 }
+  metrics['distill.html'] = { medianMs: await timed(() => distillHtml(ddgPage), 20), pageBytes: ddgPage.length, runs: 20 }
+  if (metrics['distill.html'].medianMs > 10) {
+    notes.push('DISTILL SLOW: median ' + metrics['distill.html'].medianMs.toFixed(3) + ' ms exceeds the 10 ms stop rule')
+    if (CHECK) process.exitCode = 1
+  }
 
   const cachePath = join(ROOT, 'lib', 'result-cache.js')
   if (existsSync(cachePath)) {

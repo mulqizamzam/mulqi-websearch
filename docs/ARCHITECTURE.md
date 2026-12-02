@@ -1,6 +1,6 @@
 # Architecture
 
-Describes the implementation at v1.4.0. Every path and constant below is read from source.
+Describes the implementation at v1.6.0. Every path and constant below is read from source.
 
 ## Components
 
@@ -11,10 +11,12 @@ Describes the implementation at v1.4.0. Every path and constant below is read fr
 | `lib/net-policy.js` | `assertPublicUrl()`, `fetchPublic()` — URL/DNS/redirect guard for model-supplied fetch targets |
 | `lib/backends.js` | Backend descriptors (+ cost tier), locally implemented private engines, modsearch CLI bridge, SearXNG walker, result normalization |
 | `lib/egress.js` | Failure taxonomy (`BLOCKED` vs `FAILED`), cost tiers, suspicious-egress ranking |
-| `lib/result-cache.js` | Bounded single-flight TTL cache for successful search outcomes |
+| `lib/result-cache.js` | Bounded single-flight TTL caches for search outcomes and successful fetch results |
+| `lib/metrics.js` | Bounded process-start counters and rolling p50/p95 latency for `search_stats` |
+| `lib/html-distill.js` | Conservative HTML-to-text distillation for fetch bodies |
 | `cordis.patch.yml` | Bundle patch: inserts the plugin, pins `web.searchProvider` and `web.fetchProvider` |
 
-The plugin declares `inject = ['web']`. Inside `apply()` it uses `ctx.inject(['tools'], ...)` to register five tools. Provider registration returns a disposer from `ctx.effect()`, so disposal is handled by the host.
+The plugin declares `inject = ['web']`. Inside `apply()` it uses `ctx.inject(['tools'], ...)` to register six tools. Provider registration returns a disposer from `ctx.effect()`, so disposal is handled by the host.
 
 ## Layering
 
@@ -47,9 +49,15 @@ Ten search engines are reused from `dsh-free-search`: `searchBing`, `searchDdgHt
    - explicit `engine` first, else time-capable engines first when `timeRange` is set, else the tier order;
    - deduplicate by id and cut at `maxAttempts`.
 4. `RoundRobinScheduler.search()` (`lib/scheduler.js:163`) computes `deadline = Date.now() + searchBudgetMs`, then walks the queue. Each attempt is run through `withAbortTimeout()` with `min(backend.timeoutMs, remainingBudget)`.
-5. `normalizeResult()` filters sources to those with a non-empty `url` string, maps `url`/`title`/`snippet`/`publishedAt`, and includes `content` only when it is a non-empty trimmed string.
+5. `normalizeResult()` filters sources to those with a non-empty `url` string, maps `url`/`title`/`snippet`/`publishedAt`, dedupes by `canonicalSourceUrl()`, and includes `content` only when it is a non-empty trimmed string. The public `url` is preserved; canonicalization only drives dedupe.
 6. A non-empty result marks the engine healthy and returns. An empty result is recorded as `empty: true`, does **not** start a cooldown, and the walk continues. A thrown error marks failure and starts cooldown, **except** when the timeout was cut short by the scheduler's remaining wall budget (`budgetLimited && timedOut`): that is a scheduler constraint, not an engine fault, so no cooldown is applied.
 7. `capSources()` applies the `maxResults` bound to `sources[]`; `capString()` caps generated `content` to `maxBodyChars`. Either cut sets `truncated: true`. The provider returns `WebSearchResult`.
+
+The search cache key uses `normalizeQueryForCache()` — trim plus whitespace collapse, no case folding — so repeated queries that differ only in extra whitespace share one entry without changing the query sent to engines. `advanced_search` records bounded metrics in `lib/metrics.js`; the read-only `search_stats` tool exposes cache counters, fetch-cache counters, per-engine counters, rolling p50/p95 latency, `staleServed`, and redacted last-error strings.
+
+When a total search failure occurs, an expired but still stale-candidate entry can be returned with `stale: true` and `staleAgeMs`. Stale service does not record fresh per-engine attempts. The fixed stale window is one hour.
+
+The HTTP fetch path can distill HTML bodies into text with `lib/html-distill.js`. The result carries `distilled: true` on success and `distillSkipped: true` when the distilled text is too thin compared with the raw document. Successful 2xx fetches are cached in a bounded in-memory fetch cache keyed by `canonicalSourceUrl()`; non-2xx results are never cached.
 
 ## Cooldown
 

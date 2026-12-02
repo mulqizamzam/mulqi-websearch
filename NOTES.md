@@ -259,3 +259,40 @@ proxy env → rotasi IP lokal mustahil, dan itu bukan yang dibutuhkan.
 - Sengaja TIDAK dibuat: pool proxy (tak ada proxy untuk diuji; kontraknya
   `egress.proxies[]` di lapisan health yang sama saat proxy tersedia), dan
   persistensi health lintas restart (probe/202 pertama cukup 150 ms).
+
+## Wave A v1.5.0
+
+- Cache key search dinormalisasi whitespace-only: trim + collapse. Case sengaja
+dipertahankan agar query teknis tidak tercampur. Fungsi: `normalizeQueryForCache()`
+ di `lib/index.js`.
+- `normalizeResult()` kini dedupe source lewat `canonicalSourceUrl()`: host
+dibuat lowercase, default port dihapus, fragment dihapus, tracking param known-list
+dihapus. Public `url` tidak ditulis ulang. Trailing slash sengaja TIDAK dihapus
+untuk menghindari over-dedupe.
+- `lib/result-cache.js` memaparkan counter `hits`, `misses`, `inFlightJoins`,
+`size`, `maxEntries` lewat `stats()`.
+- `lib/metrics.js` menyimpan metrik bounded process-start: rolling 200 sample,
+counter per-engine, last error redacted + slice 200 char. Tool baru `search_stats`
+ read-only.
+- Suite 64 → 71 test (7 foundation), 0 gagal. Tidak ada dependency baru.
+
+## Wave 2 v1.6.0
+
+- Domain diversity: saat `sources.length > maxResults`, maksimal 2 hasil per
+`effectiveHost`; jika diversity kurang, fill-back dari urutan asli. Field publik
+`url` tidak diubah.
+- HTML fetch distill: `lib/html-distill.js` membuang script/style/noscript/template/svg/comment,
+mengganti tag jadi teks, decode entity umum. Jika hasil <120 char dan raw >5000
+char, raw dipertahankan + `distillSkipped: true`. Config `fetchDistillHtml`
+default true.
+- Fetch cache: `createFetchCache()` LRU 20, TTL default 300000, single-flight,
+hanya statusCode 2xx yang disimpan. Key memakai `canonicalSourceUrl(url)`. Abort
+caller bypass cache. Config `fetchCacheTtlMs`, 0 disable, clamp 3600000.
+- Stale-if-error: search cache menyimpan `staleExpiresAt` 1 jam. Jika error
+`MULQI_ALL_BACKENDS_FAILED`, `MULQI_NO_RESULTS`, atau `MULQI_BUDGET_EXHAUSTED`
+dan caller tidak abort, hasil lama boleh dikembalikan dengan `stale: true` +
+`staleAgeMs`. Stale tidak mencatat per-engine attempts sebagai fresh; hanya
+menambah `totals.staleServed`.
+- `search_stats` sekarang juga memuat `fetchCache` dan `totals.staleServed`.
+- Suite 71 → 85 test (14 Wave 2), 0 gagal. Benchmark distill HTML median
+±7.5 ms pada fixture 853KB, masih di bawah stop rule 10 ms.

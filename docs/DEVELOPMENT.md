@@ -7,10 +7,14 @@ lib/index.js             plugin entry, providers, tools, key resolution, HTTP fe
 lib/scheduler.js         ring, cooldown, wall budget, abort helper
 lib/backends.js          descriptors, private engines, CLI bridge, SearXNG walker
 lib/result-cache.js      bounded single-flight TTL cache for search outcomes
+lib/metrics.js           bounded process-start search metrics for search_stats
+lib/html-distill.js      conservative HTML-to-text distillation for fetch bodies
 bench/bench.mjs          offline performance benchmark (fixture + mock-backend)
 test/regression.test.mjs core Node built-in tests
 test/perf-cache.test.mjs cache + parser performance regressions
 test/egress.test.mjs     failure taxonomy, block quarantine, tier ordering
+test/foundation.test.mjs cache normalization, canonical dedupe, cache stats, metrics
+test/wave-b.test.mjs     domain diversity, HTML distill, fetch cache, stale-if-error
 cordis.patch.yml         bundle patch
 docs/                    this documentation
 README.md                overview and navigation
@@ -37,7 +41,7 @@ node --check lib/backends.js lib/scheduler.js lib/index.js
 node --test test/regression.test.mjs
 ```
 
-At v1.4.0 the suite reports 64 tests (47 regression + 10 cache/parser + 7 egress), 0 failures, in about 1.9 seconds. It uses only `node:assert`, `node:http`, `node:test`, and temporary files — no test framework or new dependency. The first search test patches `RoundRobinScheduler.prototype.search` so the suite stays offline; overriding the provider does not work because `advanced_search.execute()` calls the scheduler directly.
+At v1.6.0 the suite reports 85 tests (47 regression + 10 cache/parser + 7 egress + 7 foundation + 14 Wave 2), 0 failures, in about 2.3 seconds. It uses only `node:assert`, `node:http`, `node:test`, and temporary files — no test framework or new dependency. The first search test patches `RoundRobinScheduler.prototype.search` so the suite stays offline; overriding the provider does not work because `advanced_search.execute()` calls the scheduler directly.
 
 ## What the tests lock
 
@@ -51,6 +55,8 @@ At v1.4.0 the suite reports 64 tests (47 regression + 10 cache/parser + 7 egress
 | Fetch | body capped before full buffering; exact-cap truncation reported; non-http scheme rejected; stalled fetch aborts at deadline |
 | CLI / pages | `MODSEARCH_CLI` override honored; `read_page` caps CLI envelope |
 | Semantics | empty result does not start cooldown; all-empty gives `MULQI_NO_RESULTS`; invalid `timeRange` rejected locally |
+| Foundation | whitespace-only cache key normalization; conservative URL canonical dedupe; cache hit/miss/in-flight counters; bounded `search_stats` metrics and redacted last-error strings |
+| Wave 2 | domain diversity cap; HTML distillation guard; fetch cache 2xx-only behavior; stale-if-error without inflating fresh engine metrics |
 
 ## Local development loop
 

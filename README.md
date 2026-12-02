@@ -4,7 +4,7 @@ One DeepSeek Harness (DSH) `ctx.web` plugin that replaces four bundles: `dsh-fre
 
 Those four each registered a provider with the same seam. The seam selects one id, so the rest sat idle. This plugin registers **one search provider** and **one fetch provider** that front every backend behind a round-robin ring with bounded fallback.
 
-**Current version:** 1.4.0 · **License:** MIT · **Runtime:** Node `^24.22.3 || >=26.13.1` · **Package:** ESM
+**Current version:** 1.6.0 · **License:** MIT · **Runtime:** Node `^24.22.3 || >=26.13.1` · **Package:** ESM
 
 ## Providers
 
@@ -24,6 +24,7 @@ The core `web_search` / `web_fetch` tools route through these providers once the
 | `platform_search` | `github`, `v2ex`, `bilibili`, `reddit`, `hn`, `stackoverflow`, `wikipedia`, `npm` |
 | `x_search` | X/Twitter posts through the modsearch bridge |
 | `read_page` | Read one URL into summary, content, links, uncertainty, warnings |
+| `search_stats` | Read bounded process-start cache and per-engine latency/failure metrics |
 
 ## Rotation in one paragraph
 
@@ -53,6 +54,13 @@ Measured on this blocked host: a refused engine costs **136 ms instead of 3.4 s*
   are scanned with `exec` and stop at the requested result cap instead of
   re-matching every block of a ~1MB page.
 - **CLI path memo** — the modsearch manifest resolution runs once per process.
+- **Conservative dedupe** — source URLs are deduped by a canonical form that ignores default ports, fragments, and known tracking params, without changing the public `url` field.
+- **Whitespace-normalized cache keys** — repeated searches that differ only in extra whitespace share one cache entry; case is preserved.
+- **Bounded `search_stats`** — process-start cache counters and per-engine p50/p95 latency are available without adding state outside the process.
+- **Domain diversity** — search results are capped at two per host when the list is cut, then filled back from the original order if needed.
+- **HTML→text fetch** — HTML fetches are distilled to readable text by default; `fetchDistillHtml: false` restores raw HTML.
+- **Fetch cache** — successful 2xx fetches are cached briefly in memory; `fetchCacheTtlMs: 0` disables it.
+- **Stale-if-error** — when every search backend fails, the last successful cached answer can be returned, always flagged `stale: true` with `staleAgeMs`.
 
 Measured offline (`bench/bench.mjs`, 853KB fixture pages, median of 20 runs):
 

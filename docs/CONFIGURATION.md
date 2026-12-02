@@ -24,6 +24,8 @@ The `ctx.web` seam itself has only two config keys:
 | `cooldownBaseMs` | number | 30000 | First failure cooldown; doubles per failure |
 | `cooldownMaxMs` | number | 600000 | Cooldown ceiling |
 | `fetchTimeoutMs` | number | 100000 | Fetch deadline; clamped to <= 115000 |
+| `fetchDistillHtml` | boolean | `true` | Distill HTML fetch bodies into text; `false` keeps raw HTML |
+| `fetchCacheTtlMs` | number | 300000 | In-memory TTL for successful 2xx fetches; `0` disables, values clamp to <= 3600000 |
 | `searchCacheTtlMs` | number | 60000 | In-memory TTL for successful search outcomes; `0` disables the cache, values clamp to <= 600000 |
 | `blockedCooldownBaseMs` | number | 1800000 | Quarantine for an engine that refused the egress (anti-bot/403/429); doubles per consecutive refusal |
 | `blockedCooldownMaxMs` | number | 21600000 | Quarantine ceiling for refused engines |
@@ -156,3 +158,13 @@ With none present, modsearch engines fail with `modsearch CLI not configured: se
 ## SearXNG
 
 Public instances mostly refuse the JSON API. Configure your own with `searxngInstances`. The walker uses a 6000ms per-instance timeout, a 12000ms total budget, and marks a refusing instance dead for 600000ms. A `403`, `429`, or anti-bot HTML body counts as refusal; zero JSON results does not.
+
+## Diagnostics
+
+Search cache keys are normalized by trimming and collapsing whitespace; case is preserved. Source dedupe uses `canonicalSourceUrl()` and does not rewrite the public `url` field. The read-only `search_stats` tool exposes process-start search-cache counters, fetch-cache counters, bounded per-engine metrics, and `staleServed`.
+
+Wave 2 adds two configuration keys:
+- `fetchDistillHtml` controls HTML-to-text distillation on the HTTP fetch path.
+- `fetchCacheTtlMs` controls the bounded in-memory cache for successful 2xx fetch results.
+
+Stale-if-error uses a fixed one-hour stale window when the normal search cache is enabled; it is not separately configurable.

@@ -1,6 +1,6 @@
 # API Reference
 
-Reflects the actual exports, providers, and tools at v1.2.2.
+Reflects the actual exports, providers, and tools at v1.6.0.
 
 ## Module exports
 
@@ -11,10 +11,11 @@ From `lib/index.js`:
 | `name` | string | `'mulqi-websearch'` |
 | `inject` | string[] | `['web']` |
 | `apply` | function | `apply(ctx, config = {})` — registers providers and tools, returns nothing |
+| `normalizeQueryForCache` | function | Whitespace-only query normalization used for search cache keys |
 | `SEARCH_PROVIDER_ID` | string | `'mulqi-websearch'` |
 | `FETCH_PROVIDER_ID` | string | `'mulqi-fetch'` |
 
-From `lib/backends.js` (used by tests and advanced integrations): `BACKENDS`, `BACKEND_IDS`, `PLATFORMS`, `KEY_NAMES`, `normalizeResult`, `redactSecrets`, `parseTimeRange`, `searchPlatform`, `searxngSearch`, `classifySearxngResponse`, `modsearchReadPage`, `modsearchXSearch`. `KEY_NAMES` is the single source of truth for key-gated engines; `lib/index.js` re-exports it. `DEFAULT_MODSEARCH_CLI` is **no longer exported** (removed in v1.2.0). From `lib/scheduler.js`: `RoundRobinScheduler`, `withAbortTimeout`. From `lib/net-policy.js`: `assertPublicUrl`, `fetchPublic`, `isPrivateAddress`, `normalizeHost` — all accept injected resolver/fetch for offline tests.
+From `lib/backends.js` (used by tests and advanced integrations): `BACKENDS`, `BACKEND_IDS`, `PLATFORMS`, `KEY_NAMES`, `normalizeResult`, `redactSecrets`, `parseTimeRange`, `searchPlatform`, `searxngSearch`, `classifySearxngResponse`, `modsearchReadPage`, `modsearchXSearch`, `canonicalSourceUrl`, `effectiveHost`. `KEY_NAMES` is the single source of truth for key-gated engines; `lib/index.js` re-exports it. `DEFAULT_MODSEARCH_CLI` is **no longer exported** (removed in v1.2.0). From `lib/scheduler.js`: `RoundRobinScheduler`, `withAbortTimeout`. From `lib/metrics.js`: `createSearchMetrics`. From `lib/html-distill.js`: `distillHtml`. From `lib/result-cache.js`: `createSearchCache`, `createFetchCache`. From `lib/net-policy.js`: `assertPublicUrl`, `fetchPublic`, `isPrivateAddress`, `normalizeHost` — all accept injected resolver/fetch for offline tests.
 
 ## Provider contracts
 
@@ -38,6 +39,8 @@ Both registered providers implement `available()` as `() => true`.
 | `llmProvider` | no | Accepted by the seam; ignored by this provider |
 
 `timeRange` and `engine` are **tool-level** arguments handled by `buildRequest()` in `advanced_search`. A direct `ctx.web.search()` call does not go through `buildRequest()`, so those two fields are not applied on that path.
+
+Search cache keys normalize whitespace in the query but preserve case. Source normalization dedupes URLs by `canonicalSourceUrl()` before the public `url` field is returned; the public URL itself is not rewritten.
 
 Returns `WebSearchResult`:
 
@@ -66,6 +69,8 @@ Returns `WebSearchResult`:
 
 A non-2xx HTTP response is still a result; the status code is part of the resource state. Only `http:` and `https:` are allowed. Both HTTP fetch and modsearch fallback run inside the same 100000ms abortable deadline.
 
+When `fetchDistillHtml` is enabled and the response is HTML, the provider may return `body.kind: "text"` with `distilled: true`. If the distilled text is too thin compared with the raw document, the provider keeps the raw HTML and sets `distillSkipped: true`. Successful 2xx fetches can be served from the bounded in-memory fetch cache; non-2xx results are never cached.
+
 ## Backends
 
 `BACKEND_IDS` in ring order:
@@ -92,7 +97,7 @@ A backend marked with a required key is skipped locally when the key is empty. `
 
 ## Tools
 
-All five tools declare `timeoutMs: 120000`, `isConcurrencySafe: true`, and `output: { schema: { type: 'object', additionalProperties: true }, render }`. Renderers receive `(args, value)` and read the **result**, not the arguments.
+All six tools declare `timeoutMs: 120000`, `isConcurrencySafe: true`, and `output: { schema: { type: 'object', additionalProperties: true }, render }`. Renderers receive `(args, value)` and read the **result**, not the arguments.
 
 ### `advanced_search`
 
@@ -103,7 +108,7 @@ All five tools declare `timeoutMs: 120000`, `isConcurrencySafe: true`, and `outp
 | `timeRange` | string | no | `day`/`week`/`month`/`year`, `12h`/`3d`/`2mo`/`1y`, or `YYYY-MM-DD`; invalid rejected |
 | `engine` | string | no | Enum of all 15 backend ids |
 
-Output: `ok`, `backend`, `content?`, `sources[]`, `truncated`, `attempts[]`. Failed attempts include `backend`, `ok: false`, `ms`, `error`, and `budgetLimited` when the engine was cut short by the scheduler's wall budget; empty attempts add `empty: true`. A `budgetLimited` timeout does not start a cooldown.
+Output: `ok`, `backend`, `content?`, `sources[]`, `truncated`, `attempts[]`, and optional `stale` + `staleAgeMs` when the answer was recovered from the stale window after a total search failure. Failed attempts include `backend`, `ok: false`, `ms`, `error`, and `budgetLimited` when the engine was cut short by the scheduler's wall budget; empty attempts add `empty: true`. A `budgetLimited` timeout does not start a cooldown.
 
 ### `free_search_test`
 
@@ -141,6 +146,14 @@ Output: `summary`, `items[]`, `uncertainty[]`, `status` (`ok` or `degraded`), `t
 | `query` | string | no | Focuses the reading |
 
 Output: `summary`, `content`, `links[]`, `uncertainty[]`, `warnings[]`, `truncated`. `content` and `summary` are capped at `maxBodyChars`; the three arrays are cut to 50 entries with each string field capped at 1000 characters. Assertions that the result round-trips through JSON are in the regression suite.
+
+### `search_stats`
+
+No parameters.
+
+Output: `ok`, `sinceProcessStart`, `cache` (`enabled`, `hits`, `misses`, `inFlightJoins`, `hitRate`, `size`, `maxEntries`), `fetchCache` (`enabled`, `hits`, `misses`, `inFlightJoins`, `size`, `maxEntries`), `engines[]` (`id`, `attempts`, `ok`, `empty`, `failed`, `blocked`, `avgMs`, `p50Ms`, `p95Ms`, `lastError`), and `totals` (`searches`, `aborted`, `budgetExhausted`, `noResults`, `allBackendsFailed`, `staleServed`, `avgWallMs`, `p50WallMs`, `p95WallMs`).
+
+Metrics are process-local and bounded: rolling latency samples are capped at 200 values, and `lastError` is redacted and capped at 200 characters. Cache counters are global to the search cache; engine/totals counters are recorded on the `advanced_search` path.
 
 ## Error codes
 
