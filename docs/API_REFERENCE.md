@@ -1,6 +1,6 @@
 # API Reference
 
-Reflects the actual exports, providers, and tools at v1.6.0.
+Reflects the actual exports, providers, and tools at v1.7.0.
 
 ## Module exports
 
@@ -97,7 +97,7 @@ A backend marked with a required key is skipped locally when the key is empty. `
 
 ## Tools
 
-All six tools declare `timeoutMs: 120000`, `isConcurrencySafe: true`, and `output: { schema: { type: 'object', additionalProperties: true }, render }`. Renderers receive `(args, value)` and read the **result**, not the arguments.
+All nine tools declare `timeoutMs: 120000`, `isConcurrencySafe: true`, and `output: { schema: { type: 'object', additionalProperties: true }, render }`. Renderers receive `(args, value)` and read the **result**, not the arguments.
 
 ### `advanced_search`
 
@@ -154,6 +154,38 @@ No parameters.
 Output: `ok`, `sinceProcessStart`, `cache` (`enabled`, `hits`, `misses`, `inFlightJoins`, `hitRate`, `size`, `maxEntries`), `fetchCache` (`enabled`, `hits`, `misses`, `inFlightJoins`, `size`, `maxEntries`), `engines[]` (`id`, `attempts`, `ok`, `empty`, `failed`, `blocked`, `avgMs`, `p50Ms`, `p95Ms`, `lastError`), and `totals` (`searches`, `aborted`, `budgetExhausted`, `noResults`, `allBackendsFailed`, `staleServed`, `avgWallMs`, `p50WallMs`, `p95WallMs`).
 
 Metrics are process-local and bounded: rolling latency samples are capped at 200 values, and `lastError` is redacted and capped at 200 characters. Cache counters are global to the search cache; engine/totals counters are recorded on the `advanced_search` path.
+
+### `fetch_many`
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `urls` | string[] | yes | 1–10 http(s) URLs |
+| `concurrency` | number | no | Default 3, max 5 |
+
+Output: `ok`, `total`, `succeeded`, `failed`, and `results[]` with `inputUrl`, `url`, `ok`, optional `statusCode`, optional `body`, optional `truncated`, optional `distilled` / `distillSkipped`, and optional `error`. Item `ok` is true only for 2xx responses. Duplicate canonical URLs are fetched once.
+
+### `search_many`
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `queries` | string[] | yes | 1–5 queries |
+| `maxResults` | number | no | Per-query result count, default 5, max 10 |
+| `timeRange` | string | no | Shared time window |
+| `engine` | string | no | Shared backend preference |
+
+Output: `ok`, `total`, `succeeded`, `failed`, `results[]`, and `combinedSources[]`. Whitespace-equivalent queries are executed once and mapped back to the original order. `combinedSources` is deduped by canonical URL.
+
+### `search_then_read`
+
+| Parameter | Type | Required | Notes |
+|---|---|---|---|
+| `query` | string | yes | The search query |
+| `maxResults` | number | no | Search result count, default 5, max 10 |
+| `maxPages` | number | no | Pages to read, default 2, max 5 |
+| `timeRange` | string | no | Optional time window |
+| `engine` | string | no | Optional backend preference |
+
+Output: `ok`, `query`, optional `backend`, optional `content`, optional `sources`, optional `truncated`, optional `stale` / `staleAgeMs`, `pages[]`, `pageTotal`, `pageSucceeded`, and `pageFailed`. Each page carries a bounded `excerpt` of at most 800 characters.
 
 ## Error codes
 

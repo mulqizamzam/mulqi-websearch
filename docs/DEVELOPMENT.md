@@ -15,6 +15,7 @@ test/perf-cache.test.mjs cache + parser performance regressions
 test/egress.test.mjs     failure taxonomy, block quarantine, tier ordering
 test/foundation.test.mjs cache normalization, canonical dedupe, cache stats, metrics
 test/wave-b.test.mjs     domain diversity, HTML distill, fetch cache, stale-if-error
+test/wave-c.test.mjs     fetch_many, search_many, search_then_read
 cordis.patch.yml         bundle patch
 docs/                    this documentation
 README.md                overview and navigation
@@ -41,7 +42,7 @@ node --check lib/backends.js lib/scheduler.js lib/index.js
 node --test test/regression.test.mjs
 ```
 
-At v1.6.0 the suite reports 85 tests (47 regression + 10 cache/parser + 7 egress + 7 foundation + 14 Wave 2), 0 failures, in about 2.3 seconds. It uses only `node:assert`, `node:http`, `node:test`, and temporary files — no test framework or new dependency. The first search test patches `RoundRobinScheduler.prototype.search` so the suite stays offline; overriding the provider does not work because `advanced_search.execute()` calls the scheduler directly.
+At v1.7.0 the suite reports 101 tests (47 regression + 10 cache/parser + 7 egress + 7 foundation + 14 Wave 2 + 16 Wave 3), 0 failures, in about 2.1 seconds. It uses only `node:assert`, `node:http`, `node:test`, and temporary files — no test framework or new dependency. The first search test patches `RoundRobinScheduler.prototype.search` so the suite stays offline; overriding the provider does not work because `advanced_search.execute()` calls the scheduler directly.
 
 ## What the tests lock
 
@@ -57,6 +58,7 @@ At v1.6.0 the suite reports 85 tests (47 regression + 10 cache/parser + 7 egress
 | Semantics | empty result does not start cooldown; all-empty gives `MULQI_NO_RESULTS`; invalid `timeRange` rejected locally |
 | Foundation | whitespace-only cache key normalization; conservative URL canonical dedupe; cache hit/miss/in-flight counters; bounded `search_stats` metrics and redacted last-error strings |
 | Wave 2 | domain diversity cap; HTML distillation guard; fetch cache 2xx-only behavior; stale-if-error without inflating fresh engine metrics |
+| Wave 3 | bounded `fetch_many`, `search_many`, and `search_then_read` workflows; shared batch budgets; renderer cards that do not dump full bodies |
 
 ## Local development loop
 

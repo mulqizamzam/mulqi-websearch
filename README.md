@@ -4,7 +4,7 @@ One DeepSeek Harness (DSH) `ctx.web` plugin that replaces four bundles: `dsh-fre
 
 Those four each registered a provider with the same seam. The seam selects one id, so the rest sat idle. This plugin registers **one search provider** and **one fetch provider** that front every backend behind a round-robin ring with bounded fallback.
 
-**Current version:** 1.6.0 · **License:** MIT · **Runtime:** Node `^24.22.3 || >=26.13.1` · **Package:** ESM
+**Current version:** 1.7.0 · **License:** MIT · **Runtime:** Node `^24.22.3 || >=26.13.1` · **Package:** ESM
 
 ## Providers
 
@@ -25,6 +25,9 @@ The core `web_search` / `web_fetch` tools route through these providers once the
 | `x_search` | X/Twitter posts through the modsearch bridge |
 | `read_page` | Read one URL into summary, content, links, uncertainty, warnings |
 | `search_stats` | Read bounded process-start cache and per-engine latency/failure metrics |
+| `fetch_many` | Fetch multiple URLs in one bounded batch, reusing fetch cache and HTML distillation |
+| `search_many` | Run multiple queries in one bounded batch, with dedupe and combined sources |
+| `search_then_read` | Search, then fetch the top result pages and return bounded excerpts |
 
 ## Rotation in one paragraph
 
@@ -61,6 +64,7 @@ Measured on this blocked host: a refused engine costs **136 ms instead of 3.4 s*
 - **HTML→text fetch** — HTML fetches are distilled to readable text by default; `fetchDistillHtml: false` restores raw HTML.
 - **Fetch cache** — successful 2xx fetches are cached briefly in memory; `fetchCacheTtlMs: 0` disables it.
 - **Stale-if-error** — when every search backend fails, the last successful cached answer can be returned, always flagged `stale: true` with `staleAgeMs`.
+- **Agent workflow batches** — `fetch_many`, `search_many`, and `search_then_read` reduce repeated tool round-trips while staying bounded by shared wall budgets and the existing cache/distillation pipeline.
 
 Measured offline (`bench/bench.mjs`, 853KB fixture pages, median of 20 runs):
 

@@ -1,6 +1,6 @@
 # Architecture
 
-Describes the implementation at v1.6.0. Every path and constant below is read from source.
+Describes the implementation at v1.7.0. Every path and constant below is read from source.
 
 ## Components
 
@@ -16,7 +16,7 @@ Describes the implementation at v1.6.0. Every path and constant below is read fr
 | `lib/html-distill.js` | Conservative HTML-to-text distillation for fetch bodies |
 | `cordis.patch.yml` | Bundle patch: inserts the plugin, pins `web.searchProvider` and `web.fetchProvider` |
 
-The plugin declares `inject = ['web']`. Inside `apply()` it uses `ctx.inject(['tools'], ...)` to register six tools. Provider registration returns a disposer from `ctx.effect()`, so disposal is handled by the host.
+The plugin declares `inject = ['web']`. Inside `apply()` it uses `ctx.inject(['tools'], ...)` to register nine tools. Provider registration returns a disposer from `ctx.effect()`, so disposal is handled by the host.
 
 ## Layering
 
@@ -58,6 +58,8 @@ The search cache key uses `normalizeQueryForCache()` — trim plus whitespace co
 When a total search failure occurs, an expired but still stale-candidate entry can be returned with `stale: true` and `staleAgeMs`. Stale service does not record fresh per-engine attempts. The fixed stale window is one hour.
 
 The HTTP fetch path can distill HTML bodies into text with `lib/html-distill.js`. The result carries `distilled: true` on success and `distillSkipped: true` when the distilled text is too thin compared with the raw document. Successful 2xx fetches are cached in a bounded in-memory fetch cache keyed by `canonicalSourceUrl()`; non-2xx results are never cached.
+
+Wave 3 adds three workflow tools on top of the same paths: `fetch_many`, `search_many`, and `search_then_read`. They share wall budgets, reuse the internal search/fetch helpers, and keep batch outputs bounded.
 
 ## Cooldown
 

@@ -296,3 +296,19 @@ menambah `totals.staleServed`.
 - `search_stats` sekarang juga memuat `fetchCache` dan `totals.staleServed`.
 - Suite 71 → 85 test (14 Wave 2), 0 gagal. Benchmark distill HTML median
 ±7.5 ms pada fixture 853KB, masih di bawah stop rule 10 ms.
+
+## Wave 3 v1.7.0
+
+- Tool baru workflow agent:
+  - `fetch_many`: batch URL, dedupe canonical, concurrency 3 default/5 max,
+    budget 110s, success hanya 2xx, reuse fetch cache + HTML distill.
+  - `search_many`: batch query max 5, dedupe whitespace, concurrency 2,
+    budget 110s, combinedSources dedupe canonical, metrics hanya untuk query unik.
+  - `search_then_read`: search budget 60s + read budget 50s, maxPages 5,
+    excerpt 800 char, propagasi stale dari search ke output workflow.
+- Refactor internal: `runAdvancedSearchInternal` dan `fetchManyInternal`
+  agar `advanced_search`, `search_many`, dan `search_then_read` memakai jalur
+  metrics/cache yang sama.
+- Renderer baru untuk 3 tool agar tool card tidak membongkar body penuh.
+- Suite 85 → 101 test (16 Wave 3), 0 gagal. Tidak ada config baru dan tidak
+ada dependency baru.
