@@ -236,6 +236,29 @@ test('searxng walker respects its budget and skips dead instances first', async 
   }
 })
 
+test('a searxng instance cannot stream an unbounded body', async () => {
+  const { searxngSearch } = await import(new URL('../lib/backends.js', import.meta.url).href)
+  // ~300KB of VALID json: without the body cap the walker would parse it and
+  // report '0 results'; with the cap the truncated body fails to parse, which
+  // is the observable proof that the read stopped at the limit.
+  const body = '{"results":[],"pad":"' + 'x'.repeat(290_000) + '"}'
+  const server = http.createServer(function (_req, res) {
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(body)
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const base = 'http://127.0.0.1:' + server.address().port
+  try {
+    const ctx = { options: { searxngInstances: [base] }, timeParsed: undefined }
+    await assert.rejects(
+      () => searxngSearch('q', 5, ctx, undefined),
+      /JSON API disabled/,
+      'a truncated body must fail to parse, not pass through unbounded',
+    )
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+  }
+})
 test('scheduler rotates the starting engine and falls back past failures', async () => {
   const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
 
@@ -330,7 +353,17 @@ test('fetch provider rejects a non-http scheme without a network call', async ()
   mod.apply(ctx, { modsearchCli: '/nonexistent/mulqi-no-bridge.js' })
   await assert.rejects(
     () => registered.fetch[0].fetch({ url: 'file:///etc/passwd' }, undefined),
-    /unsupported URL scheme/,
+    /mulqi-fetch needs an http\(s\) url/,
+  )
+})
+
+test('fetch provider rejects an unparseable url before the CLI bridge', async () => {
+  const mod = await loadPlugin()
+  const { ctx, registered } = fakeContext()
+  mod.apply(ctx, { modsearchCli: '/nonexistent/mulqi-no-bridge.js' })
+  await assert.rejects(
+    () => registered.fetch[0].fetch({ url: 'http://exa mple.com/' }, undefined),
+    (error) => error.code === 'FETCH_INVALID_URL',
   )
 })
 
@@ -604,6 +637,47 @@ test('fetch provider honors an already-aborted signal without starting work', as
   )
 })
 
+test('advanced_search rejects an overlong query before any network call', async () => {
+  const mod = await loadPlugin()
+  const { ctx, registered } = fakeContext()
+  mod.apply(ctx, { modsearchCli: '/nonexistent/mulqi-no-bridge.js' })
+  const advancedSearch = registered.tools.find((tool) => tool.name === 'advanced_search')
+  await assert.rejects(
+    () => advancedSearch.execute({ query: 'x'.repeat(1001) }, { signal: undefined }),
+    /query is too long: max 1000 characters/,
+  )
+})
+
+test('x_search caps max_results at the documented bound', async () => {
+  const { tmpdir } = await import('node:os')
+  const { readFileSync } = await import('node:fs')
+  const cli = join(tmpdir(), 'mulqi-xcap-cli-' + Date.now() + '.js')
+  // The child CLI sees an allowlisted env only (buildChildEnv), so it records
+  // its argv next to its own script path instead of through env.
+  const cliSource = [
+    "import { writeFileSync } from 'node:fs'",
+    "writeFileSync(process.argv[1] + '.args', JSON.stringify(process.argv.slice(2)))",
+    "console.log(JSON.stringify({ results: [{ summary: 'ok', status: 'ok', items: [] }] }))",
+  ].join('\n')
+  writeFileSync(cli, cliSource)
+  const previousCli = process.env.MODSEARCH_CLI
+  process.env.MODSEARCH_CLI = cli
+  try {
+    const mod = await loadPlugin()
+    const { ctx, registered } = fakeContext()
+    mod.apply(ctx, { modsearchCli: cli })
+    const xSearch = registered.tools.find((tool) => tool.name === 'x_search')
+    await xSearch.execute({ query: 'test', max_results: 1_000_000 }, { signal: undefined })
+    const args = JSON.parse(readFileSync(cli + '.args', 'utf8'))
+    const index = args.indexOf('--max-results')
+    assert.ok(index >= 0, 'the CLI must receive a --max-results bound')
+    assert.equal(args[index + 1], '100', 'the CLI must never see an unbounded max-results')
+  } finally {
+    if (previousCli === undefined) delete process.env.MODSEARCH_CLI
+    else process.env.MODSEARCH_CLI = previousCli
+    try { unlinkSync(cli); unlinkSync(cli + '.args') } catch { /* already gone */ }
+  }
+})
 test('advanced_search applies the documented default of 5 and rejects fractional limits', async () => {
   const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
   const original = RoundRobinScheduler.prototype.search
@@ -777,6 +851,36 @@ const fakeResponse = (status, location) => ({
   status,
   headers: { get: (name) => name.toLowerCase() === 'location' ? (location ?? null) : null },
   body: { cancel() {} },
+})
+
+test('net policy rejects every IPv4-in-IPv6 disguise, literal and via DNS', async () => {
+  // v4-compatible (::1.2.3.4 / ::7f00:1), v4-mapped (::ffff:7f00:1) and NAT64
+  // (64:ff9b::/96) all translate to the embedded IPv4 address on the kernel.
+  for (const url of [
+    'http://[::127.0.0.1]/',
+    'http://[::7f00:1]/',
+    'http://[::ffff:127.0.0.1]/',
+    'http://[64:ff9b::7f00:1]/',
+  ]) {
+    await assert.rejects(
+      () => netPolicy.assertPublicUrl(url, {}, async () => [{ address: '93.184.216.34', family: 4 }]),
+      (error) => error.code === 'FETCH_HOST_DENIED',
+      url + ' must be denied',
+    )
+  }
+  for (const address of ['::127.0.0.1', '::7f00:1', '64:ff9b::7f00:1']) {
+    await assert.rejects(
+      () => netPolicy.assertPublicUrl('http://attacker.test/', {}, async () => [{ address, family: 6 }]),
+      (error) => error.code === 'FETCH_HOST_DENIED',
+      address + ' as a DNS answer must be denied',
+    )
+  }
+  // A public embedded address must stay usable.
+  await netPolicy.assertPublicUrl(
+    'http://attacker.test/',
+    {},
+    async () => [{ address: '::ffff:8.8.8.8', family: 6 }],
+  )
 })
 
 test('net policy rejects private literals, localhost dot and mapped IPv6', async () => {

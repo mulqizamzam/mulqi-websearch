@@ -138,7 +138,7 @@ Invalid input returns `undefined`; `buildRequest()` rejects it with `invalid tim
 | `allowPorts` | `[]` | Extra ports allowed besides 80 and 443. |
 | `maxRedirects` | `5` | Maximum validated manual redirect hops. |
 
-Refusals carry `FETCH_SCHEME_DENIED`, `FETCH_HOST_DENIED`, `FETCH_PORT_DENIED`, `FETCH_DNS_FAILED`, `FETCH_REDIRECT_DENIED`, or `FETCH_REDIRECT_LOOP`. These errors are fatal: no CLI fallback runs after one. The guard checks every DNS answer, including IPv4-mapped IPv6 addresses. Redirect handling is manual so a public URL cannot bounce to a private one. Redirects followed **inside** the modsearch CLI cannot be observed by the plugin.
+Refusals carry `FETCH_INVALID_URL`, `FETCH_SCHEME_DENIED`, `FETCH_HOST_DENIED`, `FETCH_PORT_DENIED`, `FETCH_DNS_FAILED`, `FETCH_REDIRECT_DENIED`, or `FETCH_REDIRECT_LOOP`. These errors are fatal: no CLI fallback runs after one. The guard checks every DNS answer, and every IPv4-in-IPv6 disguise — v4-compatible (`::1.2.3.4`), v4-mapped (`::ffff:1.2.3.4`), and NAT64 (`64:ff9b::/96`) — by extracting the embedded IPv4 address. A non-http(s) or unparseable fetch URL is refused up front with `FETCH_INVALID_URL`, so the CLI bridge never burns its 70s deadline on garbage. Redirect handling is manual so a public URL cannot bounce to a private one. Redirects followed **inside** the modsearch CLI cannot be observed by the plugin.
 
 ## Child process environment
 
@@ -157,7 +157,9 @@ With none present, modsearch engines fail with `modsearch CLI not configured: se
 
 ## SearXNG
 
-Public instances mostly refuse the JSON API. Configure your own with `searxngInstances`. The walker uses a 6000ms per-instance timeout, a 12000ms total budget, and marks a refusing instance dead for 600000ms. A `403`, `429`, or anti-bot HTML body counts as refusal; zero JSON results does not.
+Public instances mostly refuse the JSON API. Configure your own with `searxngInstances`. The walker uses a 6000ms per-instance timeout, a 12000ms total budget, and marks a refusing instance dead for 600000ms. A `403`, `429`, or anti-bot HTML body counts as refusal; zero JSON results does not. Response bodies are capped at 256000 characters: instances are third-party, and a hostile or broken one must not stream an unbounded JSON body into process memory (a truncated body fails to parse and is reported, not buffered).
+
+Tool-level bounds that are not config keys: search queries are capped at 1000 characters (`advanced_search`, `search_many`, `search_then_read`, `platform_search`, `free_search_test`), and `x_search` `max_results` clamps to 100. The scraper HTML engines (DuckDuckGo, DuckDuckGo Lite, Bing) cap the fetched page at 2000000 characters before parsing.
 
 ## Diagnostics
 

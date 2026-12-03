@@ -357,6 +357,29 @@ function uniqueSources(sources, limit) {
 // engineLabel 只用于生成准确的反爬提示：这个 helper 被 ddg / ddg-lite / bing 共用，
 // 原来无论哪个引擎撞上验证页都固定报 "DuckDuckGo ... - Bing works"，
 // 真被墙的是 Bing 时这句话正好反了，会让回退链挑错下一个引擎。
+const MAX_HTML_CHARS = 2_000_000;
+
+// 从 response body 最多读 limit 字符，超限即取消其余流（undici 会回收连接）。
+async function readBoundedBody(response, limit) {
+  const stream = response.body;
+  if (!stream || typeof stream.getReader !== "function") {
+    return (await response.text()).slice(0, limit);
+  }
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const part = await reader.read();
+    if (part.done) break;
+    text += decoder.decode(part.value, { stream: true });
+    if (text.length > limit) {
+      await reader.cancel().catch(() => {});
+      return text.slice(0, limit);
+    }
+  }
+  return text + decoder.decode();
+}
+
 async function fetchHtml(url, signal, acceptLang, engineLabel = "the search engine") {
   // 单次请求超时 12s，避免挂起被当成 Connection error
   let response;
@@ -382,7 +405,9 @@ async function fetchHtml(url, signal, acceptLang, engineLabel = "the search engi
   if (!response.ok) {
     throw new Error(`HTTP ${response.status} from ${url.split("?")[0]}`);
   }
-  const html = await response.text();
+  // 引擎页面被当成"结果"前必须给一个体积上限：一个被劫持/异常的引擎端点
+  // 不能把无界字节流灌进进程内存。搜索结果页实测 < 1MB，2MB 足够宽。
+  const html = await readBoundedBody(response, MAX_HTML_CHARS);
   // 反爬验证页检测（HTTP 202 或验证关键字）。202 是 2xx，过得了 response.ok，只能靠正文识别
   if (response.status === 202 || /anomaly|captcha|unusual traffic|robot check/i.test(html.slice(0, 4000))) {
     const error = new Error(`${engineLabel} is rate-limited right now (anti-bot challenge, usually temporary) - another engine will be tried`);
