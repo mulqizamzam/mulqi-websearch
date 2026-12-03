@@ -82,10 +82,17 @@ Two fixes:
    choice on a VPS:
 
    ```sh
-   # install warp-cli (distro package or Cloudflare's .deb), then:
-   warp-cli register
-   warp-cli connect
-   systemctl start warp-proxy   # HTTP proxy on 127.0.0.1:40000
+   # Ubuntu/Debian: Cloudflare's own APT repo (verified 2026-12-04, WARP 2026.9)
+   curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg | sudo gpg --yes --dearmor --output /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg
+   echo "deb [signed-by=/usr/share/keyrings/cloudflare-warp-archive-keyring.gpg] https://pkg.cloudflareclient.com/ $(. /etc/os-release; echo $VERSION_CODENAME) main" | sudo tee /etc/apt/sources.list.d/cloudflare-client.list
+   sudo apt-get update && sudo apt-get install -y cloudflare-warp iptables
+   # The 2026 client ships no warp-proxy binary: proxy mode lives in the daemon.
+   sudo warp-cli --accept-tos registration new
+   sudo warp-cli --accept-tos mode proxy          # hidden from `mode --help`
+   sudo warp-cli --accept-tos proxy port 40001    # default 40000; pick a free port
+   sudo warp-cli --accept-tos debug connectivity-check disable   # WSL only, see below
+   sudo warp-cli --accept-tos connect
+   curl -s -x http://127.0.0.1:40001 https://api.ipify.org      # must show a Cloudflare IP
    ```
 
    and add to the plugin config:
@@ -100,6 +107,20 @@ Two fixes:
    recover on their next attempt (or the quarantine expiry), no manual
    clearing. Verify with `free_search_test` — `ddg`/`bing` should report
    `ok: true` with low latency and `egress.suspicious: false`.
+
+   Measured on the test host 2026-12-04: direct egress `158.140.180.27`,
+   proxied egress `104.28.245.128`; the plugin's forced `ddg` engine returned
+   3 sources in ~0.8 s through the proxy (~3 s direct).
+
+   WSL failure modes (all hit while validating):
+   - `Configuring initial firewall rules` hangs → `iptables` is not installed
+     (the daemon shells out to it).
+   - `ConnectivityCheckFailed(DNSLookupFailed)` → WARP's direct UDP DNS probe
+     gets no reply under WSL NAT; `debug connectivity-check disable` unblocks it.
+   - `Another process is bound to the proxy port` → the daemon's bind probe
+     disagrees with `ss`; move to another port (`proxy port 40001`).
+   - `status` may flip to `Disconnected / Manual Disconnection` on a WSL
+     network flap: re-run `connect` and re-verify the egress IP.
 
 ## SearXNG always fails
 

@@ -103,15 +103,27 @@ swap, no undici load).
 The typical motivation is a datacenter egress IP that scrapers refuse:
 
 ```yaml
-# Cloudflare WARP: warp-cli register && warp-cli connect && systemctl start warp-proxy
+# Cloudflare WARP (2026 client): proxy mode lives in the daemon.
+#   sudo warp-cli --accept-tos registration new
+#   sudo warp-cli --accept-tos mode proxy
+#   sudo warp-cli --accept-tos proxy port 40001   # 40000 default; pick a free port
+#   sudo warp-cli --accept-tos debug connectivity-check disable   # WSL only
+#   sudo warp-cli --accept-tos connect
 - id: mulqi-websearch
   config:
-    proxies: ["http://127.0.0.1:40000"]
+    proxies: ["http://127.0.0.1:40001"]
 ```
 
 After the change, `free_search_test` shows the previously quarantined
 scrapers recovering (their health map is fed by the same scheduler, so no
 clearing is needed — their next attempt simply succeeds through the proxy).
+
+Verified end to end on 2026-12-04 against a live WARP tunnel (WSL host): the
+dispatcher swap moved the egress IP from `158.140.180.27` to
+`104.28.245.128`, and the plugin's forced `ddg` engine returned 3 sources
+in ~0.8 s through the proxy versus ~3 s on the direct path. WSL caveats
+(iptables prerequisite, `debug connectivity-check disable`, proxy-port
+collisions) are listed in docs/TROUBLESHOOTING.md.
 
 Limitations: the modsearch CLI child process is a separate process and is
 NOT routed by `proxies`; point it at a proxy through its own `HTTP(S)_PROXY`

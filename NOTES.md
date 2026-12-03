@@ -411,4 +411,24 @@ routable, dampak nol).
   (atau dari `/home/administrator/.dsh/profiles/web/node_modules/...`).
   Plugin tetap jalan tanpa paket itu (lazy-require degrade, e52cd72), tapi
   sumber key ketiga (launch env) hilang. Ulangi relink tiap `npm install`.
-- Perintah uji kini: `node --test test/  # 115 tests`.
+- Perintah uji kini: `npm test` (atau `npm run verify`) — 115 tests.
+
+### Validasi live proxy egress: WARP (2026-12-04)
+
+WARP 2026.9 (cloudflare-warp) terpasang via APT repo resmi, lalu proxy
+mode diaktifkan di daemon (paket 2026 tidak lagi punya binary warp-proxy):
+registration new -> mode proxy -> proxy port 40001 -> debug
+connectivity-check disable (wajib di WSL) -> connect.
+
+- Egress: direct 158.140.180.27 vs via proxy 104.28.245.128 (Cloudflare).
+  Bukti: curl -x http://127.0.0.1:40001 https://api.ipify.org.
+- Kode plugin (f10df8c) diuji terhadap endpoint nyata: apply(ctx,
+  { proxies: ['http://127.0.0.1:40001'] }) lalu provider search(
+  { query, engine: 'ddg' }) -> 3 sources, ~0.8 s (direct ~3 s). Engine
+  ddg-lite juga 3 sources; bing tetap MULQI_ALL_BACKENDS_FAILED pada run
+  itu (anti-bot Bing, bukan masalah proxy).
+- Kendala WSL yang terdokumentasi di TROUBLESHOOTING: iptables wajib ada
+  (langkah firewall daemon menggantung tanpa itu), UDP DNS balik tak masuk
+  sehingga connectivity check harus dimatikan, port 40000 dianggap terikat
+  padahal ss bersih (pindah ke 40001), dan tunnel pernah putus 'Manual
+  Disconnection' saat WSL flap jaringan (pulih dengan connect ulang).
