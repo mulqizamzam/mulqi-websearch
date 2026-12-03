@@ -2,42 +2,10 @@
  * Wave 2 locks: domain diversity, HTML distillation, fetch cache, stale-if-error.
  */
 import assert from 'node:assert/strict'
-import http from 'node:http'
 import test from 'node:test'
 import { distillHtml } from '../lib/html-distill.js'
 import { createSearchCache, createFetchCache } from '../lib/result-cache.js'
-
-const PLUGIN_URL = new URL('../lib/index.js', import.meta.url)
-
-function fakeContext() {
-  const registered = { search: [], fetch: [], tools: [], effects: [] }
-  const ctx = {
-    web: {
-      registerSearchProvider(provider) { registered.search.push(provider); return () => {} },
-      registerFetchProvider(provider) { registered.fetch.push(provider); return () => {} },
-    },
-    effect(fn) { registered.effects.push(fn); return fn() },
-    inject(_names, fn) {
-      fn(Object.assign({}, ctx, {
-        tools: {
-          register(definition) { registered.tools.push(definition); return () => {} },
-        },
-      }))
-    },
-  }
-  return { ctx, registered }
-}
-
-async function loadPlugin() {
-  return import(PLUGIN_URL.href + '?t=' + Date.now())
-}
-
-function startServer(handler) {
-  return new Promise((resolve) => {
-    const server = http.createServer(handler)
-    server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }))
-  })
-}
+import { fakeContext, loadPlugin, startServer } from './helpers.mjs'
 
 test('domain diversity caps repeated hosts and fills back when diversity is low', async () => {
   const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)

@@ -4,43 +4,7 @@
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
-
-const PLUGIN_URL = new URL('../lib/index.js', import.meta.url)
-
-function fakeContext() {
-  const registered = { search: [], fetch: [], tools: [], effects: [] }
-  const ctx = {
-    web: {
-      registerSearchProvider(provider) {
-        registered.search.push(provider)
-        return () => {}
-      },
-      registerFetchProvider(provider) {
-        registered.fetch.push(provider)
-        return () => {}
-      },
-    },
-    effect(fn) {
-      registered.effects.push(fn)
-      return fn()
-    },
-    inject(_names, fn) {
-      fn(Object.assign({}, ctx, {
-        tools: {
-          register(definition) {
-            registered.tools.push(definition)
-            return () => {}
-          },
-        },
-      }))
-    },
-  }
-  return { ctx, registered }
-}
-
-async function loadPlugin() {
-  return import(PLUGIN_URL.href + '?t=' + Date.now())
-}
+import { fakeContext, loadPlugin } from './helpers.mjs'
 
 test('normalizeQueryForCache collapses whitespace but preserves case', async () => {
   const { normalizeQueryForCache } = await loadPlugin()

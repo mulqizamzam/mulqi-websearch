@@ -197,7 +197,7 @@ Dua bottleneck sudah dibuktikan dengan benchmark offline, bukan dugaan:
 
 ```
 node --check lib/*.js vendor/dsh-free-search/lib/index.js
-node --test test/                       # 57 tests
+node --test test/                       # 108 tests
 node bench/bench.mjs --check            # gate kesetaraan parser vs referensi
 ```
 
@@ -312,3 +312,28 @@ menambah `totals.staleServed`.
 - Renderer baru untuk 3 tool agar tool card tidak membongkar body penuh.
 - Suite 85 → 101 test (16 Wave 3), 0 gagal. Tidak ada config baru dan tidak
 ada dependency baru.
+
+## Hardening + audit performa (2026-12-03, pasca v1.7.0)
+
+- Scheduler mendeteksi deadline `withAbortTimeout()` lewat error code
+  `MULQI_TIMEOUT`, bukan regex pada teks pesan (`/ timed out after \d+ms$/`).
+  Dampak lama: engine yang error-nya kebetulan berakhiran "timed out after
+  Nms" (format natural upstream) saat `budgetLimited` lolos dari cooldown —
+  engine rusak tak pernah dicool dan membakar budget tiap call. Test baru:
+  `an engine reporting its own timeout still enters cooldown`.
+- Helper test `fakeContext`/`loadPlugin`/`startServer`/`closeServer` yang
+duplikat di 5 file dikonsolidasi ke `test/helpers.mjs` (~90 baris hilang);
+  `loadPlugin` kini pakai cache-buster `?t=` + `Math.random()`. Runner
+  menghitung file helper sebagai 1 test lolos, sehingga suite 107 → 108.
+- `TIER` di `lib/egress.js` dihapus: konstanta export tak dipakai
+  (tier string hidup di `BACKENDS`; yang dipakai hanya `TIER_RANK`).
+- Diukur dan TIDAK diubah (dokumentasi keputusan): (a) `readCapped` vs
+  `readCappedBody` dua reader capped-body — selisih sudah diukur v1.2.2,
+  semantics abort berbeda; (b) worker-pool pattern tripel (probe,
+  `fetch_many`, `search_many`) — semantik abort/budget per-callsite beda,
+  unifikasi berisiko; (c) warm pool child CLI modsearch — mustahil tanpa
+  ubah paket upstream (CLI one-shot argv, tak ada mode stdin/serve); catatan
+  v1.3 "warm child pool opsi berikutnya" hanya valid bila CLI menambah mode
+  persistent. (d) `metrics.js` array shift O(n) dengan n=200 — noise.
+- Verifikasi: 108/108 test, bench equivalence gate pass, distill.html
+  median 6.9 ms (fixture 853KB).

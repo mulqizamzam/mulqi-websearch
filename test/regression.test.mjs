@@ -17,44 +17,7 @@ import http from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-
-const PLUGIN_URL = new URL('../lib/index.js', import.meta.url)
-
-/** A fake cordis context that records what `apply()` registers. */
-function fakeContext() {
-  const registered = { search: [], fetch: [], tools: [], effects: [] }
-  const ctx = {
-    web: {
-      registerSearchProvider(provider) {
-        registered.search.push(provider)
-        return () => {}
-      },
-      registerFetchProvider(provider) {
-        registered.fetch.push(provider)
-        return () => {}
-      },
-    },
-    effect(fn) {
-      registered.effects.push(fn)
-      return fn()
-    },
-    inject(_names, fn) {
-      fn(Object.assign({}, ctx, {
-        tools: {
-          register(definition) {
-            registered.tools.push(definition)
-            return () => {}
-          },
-        },
-      }))
-    },
-  }
-  return { ctx, registered }
-}
-
-async function loadPlugin() {
-  return import(PLUGIN_URL.href + '?t=' + Date.now())
-}
+import { fakeContext, loadPlugin } from './helpers.mjs'
 
 /* ------------------------------------------------------------------ */
 /* Bug 1 — tool output must be lossless JSON                           */
@@ -730,6 +693,24 @@ test('a budget-limited timeout does not put a healthy engine into cooldown', asy
   const rows = scheduler.snapshot({})
   assert.equal(rows.find((row) => row.id === 'healthy').coolingMs, 0, 'budget starvation must not cool a healthy engine')
   assert.equal(rows.find((row) => row.id === 'slow-a').coolingMs, 0, 'zero results must not cool either')
+})
+
+test('an engine reporting its own timeout still enters cooldown', async () => {
+  const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
+  const engine = {
+    id: 'own-timeout', label: 'own-timeout', group: 'test', time: false, timeoutMs: 5_000,
+    run: async function () {
+      // Mimic an upstream engine whose internal deadline fired: its error
+      // message happens to look like the scheduler's own timeout text.
+      throw new Error('ddg timed out after 5000ms')
+    },
+  }
+  const scheduler = new RoundRobinScheduler([engine], {
+    maxAttempts: 1, searchBudgetMs: 2_000, cooldownBaseMs: 60_000,
+  })
+  await assert.rejects(() => scheduler.search({ query: 'q' }, {}, {}), (error) => error.code === 'MULQI_ALL_BACKENDS_FAILED')
+  const row = scheduler.snapshot({})[0]
+  assert.ok(row.coolingMs > 0, 'an engine-side timeout must still cool the engine, got coolingMs=' + row.coolingMs)
 })
 
 test('capPage bounds envelope arrays and their string fields', async () => {

@@ -12,25 +12,7 @@
 
 import assert from 'node:assert/strict'
 import test from 'node:test'
-
-const PLUGIN_URL = new URL('../lib/index.js', import.meta.url).href
-
-function fakeContext() {
-  const registered = { search: [], fetch: [], tools: [] }
-  const ctx = {
-    web: {
-      registerSearchProvider(provider) { registered.search.push(provider); return () => {} },
-      registerFetchProvider(provider) { registered.fetch.push(provider); return () => {} },
-    },
-    effect(fn) { return fn() },
-    inject(_names, fn) {
-      fn(Object.assign({}, ctx, {
-        tools: { register(definition) { registered.tools.push(definition); return () => {} } },
-      }))
-    },
-  }
-  return { ctx, registered }
-}
+import { fakeContext, loadPlugin } from './helpers.mjs'
 
 const BACKENDS = {
   calls: 0,
@@ -51,7 +33,7 @@ async function withMockBackends(config = {}) {
       return { sources: [{ url: 'https://mock.test/', title: 'mock' }], truncated: false }
     },
   })
-  const plugin = await import(PLUGIN_URL + '#cache-test' + Math.random())
+  const plugin = await loadPlugin()
   const { ctx, registered } = fakeContext()
   plugin.apply(ctx, config)
   return {

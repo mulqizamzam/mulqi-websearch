@@ -2,47 +2,8 @@
  * Wave 3 locks: fetch_many, search_many, search_then_read.
  */
 import assert from 'node:assert/strict'
-import http from 'node:http'
 import test from 'node:test'
-
-const PLUGIN_URL = new URL('../lib/index.js', import.meta.url)
-
-function fakeContext() {
-  const registered = { search: [], fetch: [], tools: [], effects: [] }
-  const ctx = {
-    web: {
-      registerSearchProvider(provider) { registered.search.push(provider); return () => {} },
-      registerFetchProvider(provider) { registered.fetch.push(provider); return () => {} },
-    },
-    effect(fn) { registered.effects.push(fn); return fn() },
-    inject(_names, fn) {
-      fn(Object.assign({}, ctx, {
-        tools: {
-          register(definition) { registered.tools.push(definition); return () => {} },
-        },
-      }))
-    },
-  }
-  return { ctx, registered }
-}
-
-async function loadPlugin() {
-  return import(PLUGIN_URL.href + '?t=' + Date.now())
-}
-
-function startServer(handler) {
-  return new Promise((resolve) => {
-    const server = http.createServer(handler)
-    server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }))
-  })
-}
-
-function closeServer(server) {
-  return new Promise((resolve) => {
-    if (typeof server.closeAllConnections === 'function') server.closeAllConnections()
-    server.close(resolve)
-  })
-}
+import { fakeContext, loadPlugin, startServer, closeServer } from './helpers.mjs'
 
 test('fetch_many succeeds for multiple local URLs', async () => {
   const { server, port } = await startServer((request, response) => {
