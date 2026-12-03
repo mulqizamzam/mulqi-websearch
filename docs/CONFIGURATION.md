@@ -36,7 +36,7 @@ The `ctx.web` seam itself has only two config keys:
 | `lang` | string | unset | Forwarded to DuckDuckGo HTML, Bing, and `platform_search` |
 | `bingMarket` | string | unset | Forwarded to Bing |
 | `safeSearch` | string | unset | Forwarded to DuckDuckGo HTML / Lite and Bing |
-| `searxngInstances` | string[] | unset | Base URLs for the SearXNG JSON API walker |
+| `searxngInstances` | string[] | unset | Base URLs for the SearXNG JSON API walker; every entry must be a string `http(s)` URL, anything else fails the engine with an actionable error |
 | `modsearchCli` | string | unset | Path to the modsearch CLI entry |
 | `keys` | object | unset | API key overrides; see below |
 | `networkPolicy` | object | `{}` | Public-host/DNS/redirect policy for fetch targets; see below |
@@ -110,7 +110,7 @@ Resolution order, first non-nullish value wins:
 
 1. `config.keys.<NAME>`
 2. `process.env.<NAME>`
-3. launch environment via `launchEnvironmentOf(ctx).get(NAME)?.value`
+3. launch environment via `launchEnvironmentOf(ctx).get(NAME)?.value` (the `@deepseek-ai/dsh-launch-environment` peer dependency is optional: when it is not installed the plugin degrades to the two sources above)
 4. empty string
 
 The launch environment has three layers in trust order: inherited process environment, `<invocation cwd>/.env`, and `$DSH_HOME/.env`. The snapshot is built at process start, so a `.env` edit requires a restart. This plugin does not read the DSH credential store.
@@ -142,7 +142,7 @@ Refusals carry `FETCH_INVALID_URL`, `FETCH_SCHEME_DENIED`, `FETCH_HOST_DENIED`, 
 
 ## Child process environment
 
-`buildChildEnv()` passes only `PATH`, `HOME`, `TMPDIR`, `TEMP`, `TMP`, `LANG`, `LC_ALL`, common proxy variables, and names listed in `childEnvAllowlist`. `NODE_OPTIONS`, `LD_PRELOAD`, and `NODE_EXTRA_CA_CERTS` are always rejected. No API key from `process.env` or `config.keys` reaches the CLI unless explicitly allowlisted. Error fragments from the CLI are still passed through `redactSecrets()`.
+`buildChildEnv()` passes only `PATH`, `HOME`, `TMPDIR`, `TEMP`, `TMP`, `LANG`, `LC_ALL`, common proxy variables, and names listed in `childEnvAllowlist`. `NODE_OPTIONS`, `LD_PRELOAD`, `NODE_EXTRA_CA_CERTS`, and every `DYLD_*` variable (the macOS dylib-injection equivalent of `LD_PRELOAD`) are always rejected. No API key from `process.env` or `config.keys` reaches the CLI unless explicitly allowlisted. Error fragments from the CLI are still passed through `redactSecrets()`.
 
 ## Modsearch CLI resolution
 

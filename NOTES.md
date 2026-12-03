@@ -197,7 +197,7 @@ Dua bottleneck sudah dibuktikan dengan benchmark offline, bukan dugaan:
 
 ```
 node --check lib/*.js vendor/dsh-free-search/lib/index.js
-node --test test/                       # 108 tests
+node --test test/                       # 111 tests
 node bench/bench.mjs --check            # gate kesetaraan parser vs referensi
 ```
 
@@ -337,3 +337,39 @@ duplikat di 5 file dikonsolidasi ke `test/helpers.mjs` (~90 baris hilang);
   persistent. (d) `metrics.js` array shift O(n) dengan n=200 — noise.
 - Verifikasi: 108/108 test, bench equivalence gate pass, distill.html
   median 6.9 ms (fixture 853KB).
+
+## Production hardening (2026-12-03, pasca commit 1a51b22)
+
+Audit lintas kategori (architecture, security, error handling, reliability,
+performance, dependency, testing, build, runtime, backward compatibility). Semua
+garis kode lib sudah di-audit; temuan nyata yang diperbaiki:
+
+1. **Dependensi peer opsional di-import statis** (high). `lib/index.js`
+   meng-import `@deepseek-ai/dsh-launch-environment` statis, padahal
+   `peerDependenciesMeta` mendeklarasikannya optional — paket tak ada = seluruh
+   plugin gagal load (semua provider + tool mati, bukan hanya sumber key
+   ketiga). Paket ESM-only, jadi diganti resolve lazy via `createRequire`
+   (Node >= 24 bisa `require(esm)` sinkron; engines field menjamin), cached
+   sekali, gagal = degrade ke config + process env sesuai desain yang
+   terdokumentasi. Export baru `loadLaunchEnvironmentOf()` untuk test.
+2. **`DYLD_*` lolos allowlist child env** (medium, macOS). `DYLD_INSERT_LIBRARIES`
+   / `DYLD_LIBRARY_PATH` = vektur injeksi dylib setara `LD_PRELOAD`, tak ada di
+   `CHILD_ENV_DENY`. Kini seluruh prefix `DYLD_` ditolak absolut.
+3. **`searxngInstances` tanpa validasi** (medium). Base URL operator masuk
+   `fetch()` mentah (tanpa net-policy — benar, instance self-hosted boleh
+   privat); scheme non-http(s) atau string rusak dulu jadi error fetch opake.
+   Kini diverifikasi di depan: `searxng: instance must be an http(s) URL: ...`.
+4. **`npm run check` hanya mem-check file pertama** (build, terukur). 
+   `node --check A B` memeriksa A saja; B jadi argv script. `node --check
+   lib/*.js` diam-diam melewati 7 dari 8 file lib. Script kini loop per file
+   (lib + vendor) — dibuktikan: file rusak → exit 1, tree bersih → exit 0.
+
+Sisa residu yang DOKUMENTASI, bukan bug baru (tak diubah): TOCTOU DNS
+rebinding antar `assertPublicUrl` dan fetch (memerlukan IP pinning/
+dispatcher custom), redirect internal di dalam CLI modsearch (hanya bisa
+ditutup upstream), dan `2001:db8::/32` (IPv6 documentation space, tak
+routable, dampak nol).
+
+- Test baru: DYLD diblokir, validasi searxng (file:// + string rusak),
+  launch-env lazy load. Suite 108 → 111, 0 gagal. `npm run verify` +
+  bench equivalence gate pass.

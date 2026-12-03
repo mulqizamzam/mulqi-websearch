@@ -12,6 +12,7 @@ From `lib/index.js`:
 | `inject` | string[] | `['web']` |
 | `apply` | function | `apply(ctx, config = {})` — registers providers and tools, returns nothing |
 | `normalizeQueryForCache` | function | Whitespace-only query normalization used for search cache keys |
+| `loadLaunchEnvironmentOf` | function | Resolves the optional `@deepseek-ai/dsh-launch-environment` peer dependency lazily (cached); returns the `launchEnvironmentOf` function, or `null` when the package is not installed |
 | `SEARCH_PROVIDER_ID` | string | `'mulqi-websearch'` |
 | `FETCH_PROVIDER_ID` | string | `'mulqi-fetch'` |
 
@@ -195,6 +196,7 @@ Errors thrown by `RoundRobinScheduler.search()` carry a `code` property:
 |---|---|
 | `MULQI_NO_BACKEND` | Queue empty — every engine is key-gated and no key is configured |
 | `MULQI_ABORTED` | Caller signal aborted before or during a search |
+| `MULQI_TIMEOUT` | Carried by the deadline error `withAbortTimeout()` rejects with; the scheduler uses this code — not the message text — to recognize a budget-limited attempt and skip the engine cooldown |
 | `MULQI_BUDGET_EXHAUSTED` | Whole-search `searchBudgetMs` elapsed; error carries `attempts` |
 | `MULQI_NO_RESULTS` | Every attempted engine returned a valid zero-result answer |
 | `MULQI_ALL_BACKENDS_FAILED` | Every attempted engine threw |

@@ -952,19 +952,56 @@ test('a fetch policy error is fatal and never falls back to the CLI', async () =
 
 test('child env allowlist adds only declared variables and blocks loader hooks', async () => {
   const backends = await import(new URL('../lib/backends.js', import.meta.url).href)
-  const previous = { CUSTOM_X: process.env.CUSTOM_X, NODE_OPTIONS: process.env.NODE_OPTIONS }
+  const names = ['CUSTOM_X', 'NODE_OPTIONS', 'DYLD_INSERT_LIBRARIES', 'DYLD_LIBRARY_PATH']
+  const previous = Object.fromEntries(names.map((name) => [name, process.env[name]]))
   process.env.CUSTOM_X = 'allowed-value'
   process.env.NODE_OPTIONS = '--require /tmp/evil.js'
+  process.env.DYLD_INSERT_LIBRARIES = '/tmp/evil.dylib'
+  process.env.DYLD_LIBRARY_PATH = '/tmp'
   try {
-    const env = backends.buildChildEnv({ options: { childEnvAllowlist: ['CUSTOM_X', 'NODE_OPTIONS'] } })
+    const env = backends.buildChildEnv({ options: { childEnvAllowlist: names } })
     assert.equal(env.CUSTOM_X, 'allowed-value')
     assert.equal(env.NODE_OPTIONS, undefined)
+    assert.equal(env.DYLD_INSERT_LIBRARIES, undefined, 'DYLD_ dylib injection must not reach the child')
+    assert.equal(env.DYLD_LIBRARY_PATH, undefined, 'DYLD_ dylib search paths must not reach the child')
   } finally {
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete process.env[key]
       else process.env[key] = value
     }
   }
+})
+
+test('searxng rejects non-http(s) instance bases with an actionable error', async () => {
+  const mod = await loadPlugin()
+  const { ctx, registered } = fakeContext()
+  mod.apply(ctx, { searxngInstances: ['file:///etc/passwd'], maxAttempts: 1, searchCacheTtlMs: 0 })
+  const advanced = registered.tools.find((tool) => tool.name === 'advanced_search')
+  await assert.rejects(
+    () => advanced.execute({ query: 'q', engine: 'searxng' }, { signal: undefined }),
+    (error) => /searxng: instance must be an http\(s\) URL: file:\/\/\/etc\/passwd/.test(error.message),
+  )
+})
+
+test('searxng rejects unparseable instance bases', async () => {
+  const mod = await loadPlugin()
+  const { ctx, registered } = fakeContext()
+  mod.apply(ctx, { searxngInstances: ['not a url'], maxAttempts: 1, searchCacheTtlMs: 0 })
+  const advanced = registered.tools.find((tool) => tool.name === 'advanced_search')
+  await assert.rejects(
+    () => advanced.execute({ query: 'q', engine: 'searxng' }, { signal: undefined }),
+    (error) => /searxng: invalid instance URL: not a url/.test(error.message),
+  )
+})
+
+test('the optional launch-environment peer dependency loads lazily', async () => {
+  const mod = await loadPlugin()
+  // The package is installed in this workspace: the lazy require(esm) path
+  // must resolve the real function, not the null degrade.
+  assert.equal(typeof mod.loadLaunchEnvironmentOf(), 'function')
+  const { ctx, registered } = fakeContext()
+  mod.apply(ctx, {})
+  assert.ok(registered.tools.length >= 8, 'apply() must register every tool with or without the service')
 })
 /* ------------------------------------------------------------------ */
 /* Performance — bounded concurrency in probe and SearXNG walks          */
