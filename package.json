@@ -66,7 +66,8 @@
   },
   "dependencies": {
     "@liustack/modsearch": "^5.10.17",
-    "dsh-free-search": "file:./vendor/dsh-free-search"
+    "dsh-free-search": "file:./vendor/dsh-free-search",
+    "undici": "^7.30.2"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-launch-environment": "^0.2.1-rc.2 || ^0.2.3-alpha.2",

@@ -13,7 +13,7 @@ import http from 'node:http'
 const PLUGIN_URL = new URL('../lib/index.js', import.meta.url)
 
 export function fakeContext() {
-  const registered = { search: [], fetch: [], tools: [], effects: [] }
+  const registered = { search: [], fetch: [], tools: [], effects: [], cleansups: [] }
   const ctx = {
     web: {
       registerSearchProvider(provider) {
@@ -27,7 +27,9 @@ export function fakeContext() {
     },
     effect(fn) {
       registered.effects.push(fn)
-      return fn()
+      const cleanup = fn()
+      if (typeof cleanup === 'function') registered.cleansups.push(cleanup)
+      return cleanup
     },
     inject(_names, fn) {
       fn(Object.assign({}, ctx, {

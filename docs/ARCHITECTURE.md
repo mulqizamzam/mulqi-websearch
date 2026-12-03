@@ -14,6 +14,7 @@ Describes the implementation at v1.7.0. Every path and constant below is read fr
 | `lib/result-cache.js` | Bounded single-flight TTL caches for search outcomes and successful fetch results |
 | `lib/metrics.js` | Bounded process-start counters and rolling p50/p95 latency for `search_stats` |
 | `lib/html-distill.js` | Conservative HTML-to-text distillation for fetch bodies |
+| `lib/proxy.js` | `createProxyDispatcher()` — optional `config.proxies` egress routing through undici `ProxyAgent` (round-robin, global-dispatcher swap for the plugin's lifetime) |
 | `cordis.patch.yml` | Bundle patch: inserts the plugin, pins `web.searchProvider` and `web.fetchProvider` |
 
 The plugin declares `inject = ['web']`. Inside `apply()` it uses `ctx.inject(['tools'], ...)` to register nine tools. Provider registration returns a disposer from `ctx.effect()`, so disposal is handled by the host.

@@ -69,6 +69,38 @@ None of the four resolution sources produced a CLI path. Set `config.modsearchCl
 
 `fetchTimeoutMs` (default 100000ms, clamped to 115000ms) aborted the fetch and released the socket via `withAbortTimeout()`. Check the target host's responsiveness. If the intended deadline is longer than 115000ms, the cap must be changed in code — configuration cannot exceed it.
 
+## Scraper engines are blocked on a datacenter IP (anti-bot 202/403/429)
+
+`free_search_test` shows `egress.suspicious: true` and quarantined scrapers
+(`ddg`, `ddg-lite`, `bing`, `searxng`): the host's egress IP is refused
+outright, and the quarantine is intentional (retrying deepens the block).
+Two fixes:
+
+1. Configure API keys so the `paid` tier carries the load (`keys:
+   TAVILY_API_KEY/EXA_API_KEY/...`), or
+2. Give the plugin a residential-exit proxy — Cloudflare WARP is the common
+   choice on a VPS:
+
+   ```sh
+   # install warp-cli (distro package or Cloudflare's .deb), then:
+   warp-cli register
+   warp-cli connect
+   systemctl start warp-proxy   # HTTP proxy on 127.0.0.1:40000
+   ```
+
+   and add to the plugin config:
+
+   ```yaml
+   - id: mulqi-websearch
+     config:
+       proxies: ["http://127.0.0.1:40000"]
+   ```
+
+   Every plugin HTTP call then exits through WARP; the quarantined scrapers
+   recover on their next attempt (or the quarantine expiry), no manual
+   clearing. Verify with `free_search_test` — `ddg`/`bing` should report
+   `ok: true` with low latency and `egress.suspicious: false`.
+
 ## SearXNG always fails
 
 Public instances frequently return `403`, `429`, or anti-bot HTML. The walker marks those instances dead for 600000ms and tries live ones first. Point `searxngInstances` at an instance you control with the JSON API enabled. A `200 text/html` response means JSON is disabled on that instance; zero JSON results is a valid answer, not a refusal.

@@ -197,7 +197,7 @@ Dua bottleneck sudah dibuktikan dengan benchmark offline, bukan dugaan:
 
 ```
 node --check lib/*.js vendor/dsh-free-search/lib/index.js
-node --test test/                       # 111 tests
+node --test test/                       # 115 tests
 node bench/bench.mjs --check            # gate kesetaraan parser vs referensi
 ```
 
@@ -373,3 +373,42 @@ routable, dampak nol).
 - Test baru: DYLD diblokir, validasi searxng (file:// + string rusak),
   launch-env lazy load. Suite 108 → 111, 0 gagal. `npm run verify` +
   bench equivalence gate pass.
+
+## Proxy egress v1.7.x (2026-12-03)
+
+- `config.proxies` (string[], default kosong): semua HTTP keluar plugin
+  (engine search, SearXNG, provider `mulqi-fetch`) di-rute lewat proxy
+  round-robin via undici `ProxyAgent`. Validasi di `apply()` (entry wajib
+  URL http(s); salah = load gagal dengan error actionable).
+- Implementasi `lib/proxy.js`: undici di-`createRequire` lazy (jalur tanpa
+  proxy tak membeuat undici sama sekali); dispatcher global di-swap saat
+  load, di-restore saat disposal (`ctx.effect` cleanup). Tanpa `proxies`
+  perilaku byte-identik dengan sebelumnya (teruji: test dispatcher-identity
+  + proxy-log kosong).
+- Cache key search kini memuat fingerprint daftar proxy (egress IP mengubah
+  engine yang menjawab; pergantian proxy tak boleh membaca cache egress lain).
+- undici jadi dependency eksplisit (`^7.30.2`, sama dengan versi yang sudah
+  ter-hoist dari @liustack/modsearch) — tidak lagi mengandalkan hoisting.
+- Batasan terdokumentasi: child CLI modsearch TIDAK di-rute (proses
+  terpisah; pakai HTTP(S)_PROXY env-nya sendiri); swap dispatcher
+  process-wide selama plugin hidup (Node global fetch tak punya slot
+  dispatcher per-panggilan).
+- Kasus nyata: IP datacenter host ini memblokir scraper (ddg/bing/searxng
+  = anti-bot deterministik, m2630). Cloudflare WARP `warp-proxy` di
+  127.0.0.1:40000 = kandidat proxy; resep lengkap di
+  docs/TROUBLESHOOTING.md. Validasi live WARP BELUM bisa di host ini
+  (warp-cli belum terpasang, sudo butuh password) — test suite memakai
+  fixture CONNECT-proxy lokal yang deterministik; bukti routing = log
+  `CONNECT <target>` di fixture.
+- Suite 111 → 115 test (4 proxy: routing, no-proxy invariance, validasi,
+  restore-on-dispose), 0 gagal. Bench gate pass.
+
+### Peringatan operasional (2026-12-03)
+
+- `npm install` MEMBERSILKAN entry node_modules di luar dependency graph:
+  symlink manual `node_modules/@deepseek-ai/*` hilang (sebab "removed 6
+  packages"). Pulihkan: `ln -sfn /home/administrator/deepseek-harness/packages/util/launch-environment node_modules/@deepseek-ai/dsh-launch-environment`
+  (atau dari `/home/administrator/.dsh/profiles/web/node_modules/...`).
+  Plugin tetap jalan tanpa paket itu (lazy-require degrade, e52cd72), tapi
+  sumber key ketiga (launch env) hilang. Ulangi relink tiap `npm install`.
+- Perintah uji kini: `node --test test/  # 115 tests`.

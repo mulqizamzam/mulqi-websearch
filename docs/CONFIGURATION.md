@@ -41,6 +41,7 @@ The `ctx.web` seam itself has only two config keys:
 | `keys` | object | unset | API key overrides; see below |
 | `networkPolicy` | object | `{}` | Public-host/DNS/redirect policy for fetch targets; see below |
 | `childEnvAllowlist` | string[] | unset | Extra environment names passed to the modsearch CLI child; see below |
+| `proxies` | string[] | unset | Operator egress proxies for every plugin-issued HTTP call; see below |
 
 Full example:
 
@@ -65,6 +66,7 @@ Full example:
       allowPorts: []
       maxRedirects: 5
     childEnvAllowlist: []
+    proxies: ["http://127.0.0.1:40000"]
     keys:
       TAVILY_API_KEY: "..."
 ```
@@ -82,16 +84,50 @@ Search engines are split into cost tiers (`lib/egress.js`), tried cheapest relia
 
 A refusal (`BLOCKED`: HTTP 202 anti-bot, 403, 429, challenge page) is treated as deterministic: it is never retried inside one call and quarantines the engine for `blockedCooldownBaseMs` (30 min), doubling per consecutive refusal up to `blockedCooldownMaxMs` (6 h). A transient failure keeps the 30s–10min backoff. After `suspicionThreshold` scrapers were refused within `suspicionWindowMs`, the egress is marked suspicious and every scraper is tried only after all other tiers.
 
-`free_search_test` exposes this state: `egress.blocked` lists quarantined engines and `egress.advice` says what still works. From a datacenter IP the measured reality is: DuckDuckGo answers 202 for every header set (~150 ms), Bing returns a JS-only page, public SearXNG answers 429 — while anysearch, exa-mcp and keenable keep serving results. Rotation of exit IPs is deliberately out of scope: no local IPv6 and no proxy pool exist here, so the plugin prefers quota engines instead of pretending code can create capacity.
+`free_search_test` exposes this state: `egress.blocked` lists quarantined engines and `egress.advice` says what still works. From a datacenter IP the measured reality is: DuckDuckGo answers 202 for every header set (~150 ms), Bing returns a JS-only page, public SearXNG answers 429 — while anysearch, exa-mcp and keenable keep serving results. When a proxy IS available (the common case: Cloudflare WARP's `warp-proxy` on a datacenter host), `proxies` restores the blocked scraper capacity: see the proxy egress section below. Without one, the plugin prefers quota engines instead of pretending code can create capacity.
+
+## Proxy egress (`proxies`)
+
+`proxies` is a list of `http(s)` proxy URLs (validated at load; a bad entry
+fails the whole plugin load with an actionable `config.proxies: ...` error).
+When non-empty, every HTTP call the plugin issues — search engines,
+SearXNG instances, and the `mulqi-fetch` provider — is routed through the
+proxies in round-robin order via undici's `ProxyAgent` (undici is a declared
+dependency; the swap happens through its global dispatcher while the plugin
+is loaded and is restored on disposal). The URL-level SSRF guard in
+`lib/net-policy.js` still applies to target URLs; proxy addresses themselves
+are operator configuration and are not subject to it. With `proxies` unset
+the code path is byte-identical to the proxy-free plugin (no dispatcher
+swap, no undici load).
+
+The typical motivation is a datacenter egress IP that scrapers refuse:
+
+```yaml
+# Cloudflare WARP: warp-cli register && warp-cli connect && systemctl start warp-proxy
+- id: mulqi-websearch
+  config:
+    proxies: ["http://127.0.0.1:40000"]
+```
+
+After the change, `free_search_test` shows the previously quarantined
+scrapers recovering (their health map is fed by the same scheduler, so no
+clearing is needed — their next attempt simply succeeds through the proxy).
+
+Limitations: the modsearch CLI child process is a separate process and is
+NOT routed by `proxies`; point it at a proxy through its own `HTTP(S)_PROXY`
+environment if needed. The dispatcher swap is process-wide for the duration
+of the plugin's life, because Node's global fetch has no per-call dispatcher
+slot.
 
 ## Search result cache
 
 Successful normalized search outcomes are kept in a bounded in-memory cache
 (`lib/result-cache.js`) and served to repeated identical searches instead of
 re-running the engine. The cache key covers query, maxResults, timeRange,
-engine, the key-presence fingerprint, and the localisation options
-(lang/bingMarket/safeSearch/region/searxngInstances/modsearchCli), so a
-settings change never reads a stale entry. Key **values** are never part of
+engine, the key-presence fingerprint, the localisation options
+(lang/bingMarket/safeSearch/region/searxngInstances/modsearchCli), and the
+proxy list — the egress IP changes which engines answer, so a proxy change
+never reads another egress identity's cached result. Key **values** are never part of
 the key — only presence — so no secret is embedded in the key material.
 
 Bounds: LRU of 50 entries, per-entry TTL (`searchCacheTtlMs`, default 60s).
