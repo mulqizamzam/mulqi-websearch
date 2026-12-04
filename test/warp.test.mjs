@@ -16,8 +16,9 @@ import {
 import { normalizeWarpConfig, createEgressManager } from '../lib/index.js'
 import { loadPlugin, fakeContext, startServer, closeServer } from './helpers.mjs'
 
-function startTunnelProxy(log) {
+function startTunnelProxy(log, control = { closed: false }) {
   const server = net.createServer((client) => {
+    if (control.closed) { client.destroy(); return }
     let head = ''
     let upstream = null
     let piping = false
@@ -183,12 +184,37 @@ test('ensureWarpProxy: a failing repair reports why instead of pretending', asyn
   assert.match(outcome.reason, /password is required/)
 })
 
+test('createEgressManager: invalidate withdraws a dead endpoint without a probe', async () => {
+  const calls = []
+  const manager = createEgressManager({ enabled: true, candidates: ['http://127.0.0.1:40001/'], retryMs: 60_000, repair: false }, {
+    ensureWarpProxy: async function () { calls.push('ensure'); return { url: 'http://127.0.0.1:40001/', mode: 'proxy' } },
+    createProxyDispatcher: function (urls) {
+      return {
+        activate: function () { calls.push('activate'); return function () { calls.push('restore:' + urls[0]) } },
+        dispose: function () { calls.push('dispose') },
+      }
+    },
+  })
+  await manager.refresh(false)
+  assert.equal(manager.url(), 'http://127.0.0.1:40001/')
+  assert.equal(manager.invalidate('guard timeout'), true)
+  assert.equal(manager.url(), null)
+  assert.deepEqual(calls.slice(-2), ['restore:http://127.0.0.1:40001/', 'dispose'], 'the dispatcher must be restored')
+  assert.equal(manager.invalidate('again'), false, 'a second invalidate has nothing to withdraw')
+  assert.equal(calls.filter((c) => c === 'ensure').length, 1, 'invalidate must not probe')
+  manager.dispose()
+})
+
 test('apply: warp and proxies cannot both own the dispatcher', async () => {
+  const undici = await import('undici')
+  const before = undici.getGlobalDispatcher()
   const plugin = await loadPlugin()
-  const { ctx } = fakeContext()
+  const { ctx, registered } = fakeContext()
   assert.throws(function () {
     plugin.apply(ctx, { warp: true, proxies: ['http://127.0.0.1:40001'] })
   }, /mutually exclusive/)
+  assert.equal(undici.getGlobalDispatcher(), before, 'a rejected config must not leave a dispatcher installed')
+  assert.equal(registered.cleansups.length, 0, 'a rejected config must not register cleanups')
 })
 test('apply: warp routes the fetch provider through the resolved endpoint', async () => {
   const undici = await import('undici')
@@ -214,6 +240,49 @@ test('apply: warp routes the fetch provider through the resolved endpoint', asyn
     assert.equal(result.statusCode, 200)
     assert.equal(result.body.content, 'WARP-BODY')
     assert.ok(log.some((row) => row === 'CONNECT 127.0.0.1:' + upstream.port), 'fetch must travel through the WARP endpoint')
+  } finally {
+    for (const cleanup of registered.cleansups) cleanup()
+    undici.setGlobalDispatcher(before)
+    await stopTunnelProxy(proxy)
+    await closeServer(upstream.server)
+  }
+})
+test('apply: a tunnel that dies inside the TTL window fails over to direct', async () => {
+  const undici = await import('undici')
+  const before = undici.getGlobalDispatcher()
+  const log = []
+  const upstream = await startServer(function (request, response) {
+    response.setHeader('content-type', 'text/plain')
+    response.end('DIRECT-OK')
+  })
+  const control = { closed: false }
+  const proxy = await startTunnelProxy(log, control)
+  const plugin = await loadPlugin()
+  const { ctx, registered } = fakeContext()
+  plugin.apply(ctx, {
+    warp: true,
+    warpProxyUrl: 'http://127.0.0.1:' + proxy.port,
+    warpProbeUrl: 'http://127.0.0.1:' + upstream.port + '/health',
+    warpRetryMs: 60_000,
+    warpGuardMs: 1_000,
+    networkPolicy: { allowPrivateHosts: true },
+    fetchCacheTtlMs: 0,
+  })
+  const url = 'http://127.0.0.1:' + upstream.port + '/page'
+  try {
+    const first = await registered.fetch[0].fetch({ url }, undefined)
+    assert.equal(first.body.content, 'DIRECT-OK')
+    const throughTunnel = log.length
+    assert.ok(throughTunnel >= 1, 'the first fetch must travel through the tunnel')
+    // Kill the tunnel behaviour without letting the TTL expire: only the failure
+    // path can discover the endpoint is gone.
+    control.closed = true
+    const startedAt = Date.now()
+    const second = await registered.fetch[0].fetch({ url }, undefined)
+    assert.ok(Date.now() - startedAt < 15_000, 'a dead tunnel must cost one guard window, not the fetch timeout')
+    assert.equal(second.statusCode, 200)
+    assert.equal(second.body.content, 'DIRECT-OK', 'the retry must use the direct dispatcher')
+    assert.equal(log.length, throughTunnel, 'the dead tunnel must not be retried')
   } finally {
     for (const cleanup of registered.cleansups) cleanup()
     undici.setGlobalDispatcher(before)

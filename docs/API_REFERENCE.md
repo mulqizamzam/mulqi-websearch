@@ -14,7 +14,7 @@ From `lib/index.js`:
 | `normalizeQueryForCache` | function | Whitespace-only query normalization used for search cache keys |
 | `loadLaunchEnvironmentOf` | function | Resolves the optional `@deepseek-ai/dsh-launch-environment` peer dependency lazily (cached); returns the `launchEnvironmentOf` function, or `null` when the package is not installed |
 | `normalizeWarpConfig` | function | `normalizeWarpConfig(config, options)` — normalizes `config.warp*` (opt-in, candidate URLs, clamps); throws when `warp` and `proxies` are both set |
-| `createEgressManager` | function | `createEgressManager(warpConfig, deps)` — owns the WARP egress: TTL re-probe, dispatcher swap while the endpoint answers, direct fallback when it does not; `deps` injects `ensureWarpProxy`/`createProxyDispatcher`/`runCommand`/`now`/`log` for tests |
+| `createEgressManager` | function | `createEgressManager(warpConfig, deps)` — owns the WARP egress: TTL re-probe, dispatcher swap while the endpoint answers, direct fallback when it does not; `deps` injects `ensureWarpProxy`/`createProxyDispatcher`/`runCommand`/`now`/`log` for tests. Returns `{ enabled, url(), reason(), refresh(force), invalidate(reason), dispose() }`; `invalidate()` withdraws an endpoint that just failed, without a probe, and reports whether anything was withdrawn |
 | `SEARCH_PROVIDER_ID` | string | `'mulqi-websearch'` |
 | `FETCH_PROVIDER_ID` | string | `'mulqi-fetch'` |
 

@@ -49,6 +49,7 @@ The `ctx.web` seam itself has only two config keys:
 | `warpSudo` | boolean | `true` | Run repair commands as `sudo -n warp-cli` (set `false` only when warp-cli needs no elevation) |
 | `warpProbeUrl` | string | `https://1.1.1.1/cdn-cgi/trace` | Endpoint probed through a candidate proxy to prove the tunnel carries traffic |
 | `warpRetryMs` | number | `60000` | How long a probe result (alive or dead) is trusted before re-probing |
+| `warpGuardMs` | number | `8000` | How long a request may sit on the WARP dispatcher before the attempt is aborted and retried on the direct path (clamp 1000-30000) |
 
 Full example:
 
@@ -194,6 +195,13 @@ Host prerequisites (verified on this WSL host, see docs/TROUBLESHOOTING.md):
    QUIC stream lose packets and idle-time out (the tunnel reports Connected
    while every proxied request hangs). A one-shot systemd unit setting the
    MTU at boot is the durable fix.
+
+A tunnel that dies *inside* the `warpRetryMs` window would otherwise hang every
+request until `fetchTimeoutMs` (default 100 s). Two guards prevent that: the
+attempt is aborted after `warpGuardMs` and retried once on the restored direct
+dispatcher, and a request that fails outright drops the endpoint immediately
+(`invalidate()`, no extra probe). A failure from a *healthy* tunnel (engine
+refusal, 429) is rethrown untouched, so retries never mask real errors.
 
 Measured with `warp: true` on this host: plugin fetch egress
 `2a09:bac5:3a23:18be::277:8` (Cloudflare WARP) versus direct

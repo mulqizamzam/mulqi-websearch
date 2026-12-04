@@ -488,3 +488,28 @@ Bukti live: fetch plugin via WARP = `2a09:bac5:3a23:18be::277:8` vs direct
 WARP. Suite 115 → 125 tes (10 tes WARP: parse mode, kandidat, mutual
 exclusive, TTL manager, probe tunnel nyata, guard tunnel-mode, urutan repair,
 repair gagal, E2E fetch lewat endpoint). Bench gate hijau.
+
+### Verifikasi live + 2 bug nyata (Node v26.14.0, WARP aktif) — 2026-12-04
+
+Diverifikasi di server yang sedang jalan (PID 63166, node nvm v26.14.0,
+plugin di-resolve via symlink ke repo ini):
+- `web_fetch` lewat plugin → `1.1.1.1/cdn-cgi/trace`: `ip=104.28.245.124
+  warp=on colo=SIN`; host langsung `158.140.182.0 warp=off`; WARP proxy
+  langsung `104.28.245.124 warp=on`. Jadi egress plugin = jalur WARP.
+- `web_search` lewat plugin: 10 sumber, normal.
+
+Uji WARP dimatikan di tengah TTL menemukan dua bug:
+1. Request menggantung sampai `fetchTimeoutMs` (default 100 s) karena failover
+   hanya terjadi *setelah* request gagal. Perbaikan: `warpGuardMs` (default
+   8 s) membatalkan attempt lewat AbortController, `invalidate()` menarik
+   endpoint tanpa probe tambahan, lalu satu retry di jalur langsung (+50 ms
+   settle agar socket tunnel lepas lebih dulu). Error dari tunnel SEHAT
+   (engine menolak, 429) tetap dilempar apa adanya.
+2. `apply()` memasang dispatcher proxy SEBELUM memvalidasi `warp`+`proxies`
+   (mutual exclusion) → config ditolak tapi dispatcher tetap terpasang
+   (bocor proses-wide). Perbaikan: `normalizeWarpConfig()` dipanggil sebelum
+   wiring apa pun; test menegaskan dispatcher & daftar cleanup tidak berubah
+   saat config ditolak.
+
+Tes: 125 → 127 (tambah `invalidate()` tanpa probe dan failover tunnel-mati
+dalam TTL: 200 dalam ~1,1 s, tanpa CONNECT tambahan). Bench gate hijau.
