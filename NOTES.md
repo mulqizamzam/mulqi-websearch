@@ -513,3 +513,44 @@ Uji WARP dimatikan di tengah TTL menemukan dua bug:
 
 Tes: 125 → 127 (tambah `invalidate()` tanpa probe dan failover tunnel-mati
 dalam TTL: 200 dalam ~1,1 s, tanpa CONNECT tambahan). Bench gate hijau.
+
+### Overhead pass (2026-12-04, pasca v1.7.0)
+
+Diukur dulu, bukan ditebak. Profil CPU 40k pencarian (mock, 10 sumber) di
+`lib/backends.js` + `lib/index.js` menunjukkan biaya terbesar di jalur
+non-jaringan: `canonicalSourceUrl` ~26 µs per 10 URL, `normalizeResult`
+~28 µs, `diversifySources` 6,7%, `searchCacheKey` 3,5%, klon ganda di cache,
+dan `order()` yang membangun Set/array tiap panggilan.
+
+Yang diubah:
+- `canonicalSourceUrl`: tulis komponen URL hanya bila berubah, dan filter
+  parameter tracking pada `URLSearchParams` terpisah (satu re-serialisasi,
+  bukan satu per parameter). Output identik (fuzz 3000 payload + 21 URL).
+- `normalizeResult`: satu lintasan (validasi + dedupe kanonik + bangun objek),
+  bukan filter/map/filter dengan spread kondisional. JSON identik.
+- `searchCacheKey`: fingerprint key/opsi dihitung sekali saat load; per
+  pencarian hanya query + limit + window + engine + URL egress.
+- Cache menyimpan hasil yang sudah di-cap: key sudah memuat `maxResults`, jadi
+  hit tidak mem-parse ulang semua host untuk cap yang sama, dan entri cache
+  lebih kecil.
+- `createSearchCache`: miss mengklon sekali (salinan untuk cache), bukan dua.
+- `fetch_many`: kanonikalisasi tiap URL sekali, bukan dua kali.
+- `order()`: hapus Set/array `healthyIds` yang redundan (ring = rotasi usable).
+
+Hasil A/B (7 ronde bergantian, median, Node v26.14.0):
+- 40k pencarian unik: 1841 ms → 1073 ms (−42% CPU per pencarian).
+- 40k cache hit: 652 ms → 281 ms (−57%).
+- Micro: canonical −33% (URL ber-query), −65% (tanpa query); normalize −34%.
+- `bench.mjs` pipeline.search 0,173 → 0,160 ms (noise ±0,03), gate ekuivalensi
+  parser hijau; `parse.ddg` sebagai kontrol tidak berubah.
+
+Dievaluasi lalu DITOLAK karena tidak terbukti:
+- Menggabung 6 regex removal `distillHtml` jadi satu alternation: output
+  identik, tapi tidak lebih cepat (pass entity/whitespace yang dominan).
+- Fast path regex `effectiveHost`: hanya ~2,7 µs/pencarian dan parser WHATWG
+  menolak host seperti `contoh.29`; guard tambahannya berisiko tanpa manfaat.
+- Lazy `clean()` tanpa salinan: menembus isolasi cache dari mutasi pemanggil.
+
+Batasan: angka CPU sintetis (mock backend, tanpa jaringan), bukan latensi
+wall-clock end-to-end; host pengukuran bervariasi (baseline 1,5–2,4 s per
+ronde). Suite 127 → 128 tes (cache menyimpan hasil ter-cap), verify hijau.

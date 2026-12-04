@@ -20,7 +20,7 @@ const BACKENDS = {
   fail: false,
 }
 
-async function withMockBackends(config = {}) {
+async function withMockBackends(config = {}, sourceCount = 1) {
   const backends = await import(new URL('../lib/backends.js', import.meta.url).href)
   const saved = backends.BACKENDS.slice()
   backends.BACKENDS.length = 0
@@ -30,7 +30,10 @@ async function withMockBackends(config = {}) {
       BACKENDS.calls += 1
       if (BACKENDS.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, BACKENDS.delayMs))
       if (BACKENDS.fail) throw new Error('mock failure')
-      return { sources: [{ url: 'https://mock.test/', title: 'mock' }], truncated: false }
+      return {
+        sources: Array.from({ length: sourceCount }, (_, index) => ({ url: 'https://site' + index + '.test/page', title: 'mock ' + index })),
+        truncated: false,
+      }
     },
   })
   const plugin = await loadPlugin()
@@ -67,6 +70,20 @@ test('the web search provider path shares the cache too', async () => {
     await mocks.provider.search({ query: 'shared', maxResults: 5 })
     await mocks.advanced.execute({ query: 'shared' }, { signal: undefined })
     assert.equal(BACKENDS.calls, 1, 'provider and tool searches of one query share one engine call')
+  } finally {
+    mocks.restore()
+  }
+})
+
+test('the cache stores the capped result, so a hit is identical and never re-caps', async () => {
+  const mocks = await withMockBackends({}, 10)
+  try {
+    const first = await mocks.advanced.execute({ query: 'capped' }, { signal: undefined })
+    const second = await mocks.advanced.execute({ query: 'capped' }, { signal: undefined })
+    assert.equal(BACKENDS.calls, 1, 'the hit must not touch the engine')
+    assert.equal(first.sources.length, 5, 'the default maxResults caps the stored result')
+    assert.equal(first.truncated, true)
+    assert.deepEqual(second, first, 'a hit returns the same capped, truncated answer')
   } finally {
     mocks.restore()
   }

@@ -23,6 +23,13 @@ test('canonicalSourceUrl is conservative for dedupe', async () => {
   assert.equal(canonicalSourceUrl('http://example.com:80/a/'), 'http://example.com/a/')
   assert.equal(canonicalSourceUrl('https://example.com:443/a'), 'https://example.com/a')
   assert.equal(canonicalSourceUrl('not a url'), 'not a url')
+  // Every tracking param must be dropped in one pass: deleting from the URL's
+  // live params list while iterating it leaves later entries behind.
+  assert.equal(
+    canonicalSourceUrl('https://example.com/p?utm_source=a&utm_medium=b&utm_campaign=c&utm_term=d&keep=1'),
+    'https://example.com/p?keep=1',
+  )
+  assert.equal(canonicalSourceUrl('https://example.com/p?fbclid=1&gclid=2&keep=3'), 'https://example.com/p?keep=3')
   assert.equal(effectiveHost('https://www.example.com:443/x'), 'example.com')
   assert.equal(effectiveHost('ftp://example.com/'), '')
 })
