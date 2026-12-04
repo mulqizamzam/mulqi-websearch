@@ -1,0 +1,223 @@
+/**
+ * WARP egress locks: the plugin owns its Cloudflare WARP proxy usage.
+ * - mode parsing never mistakes a tunnel mode for the safe proxy mode,
+ * - a live endpoint is used, a dead one falls back to the direct path,
+ * - repair only ever asks for proxy mode (a tunnel would fight Tailscale).
+ */
+import assert from 'node:assert/strict'
+import net from 'node:net'
+import test from 'node:test'
+import {
+  parseWarpMode,
+  warpProxyCandidates,
+  probeHttpProxy,
+  ensureWarpProxy,
+} from '../lib/warp.js'
+import { normalizeWarpConfig, createEgressManager } from '../lib/index.js'
+import { loadPlugin, fakeContext, startServer, closeServer } from './helpers.mjs'
+
+function startTunnelProxy(log) {
+  const server = net.createServer((client) => {
+    let head = ''
+    let upstream = null
+    let piping = false
+    client.on('data', (chunk) => {
+      if (piping) { upstream?.write(chunk); return }
+      head += chunk.toString('binary')
+      const end = head.indexOf('\r\n\r\n')
+      if (end < 0) return
+      const requestHead = head.slice(0, end + 4)
+      head = ''
+      const first = requestHead.split('\r\n')[0]
+      const verb = first.split(' ')[0].toUpperCase()
+      const target = first.split(' ')[1]
+      let dest = target
+      let forwardText = null
+      if (verb !== 'CONNECT') {
+        const origin = new URL(target)
+        dest = origin.host
+        forwardText = requestHead.replace(target, origin.pathname + origin.search)
+      }
+      log.push(verb + ' ' + target)
+      const [host, port] = dest.split(':')
+      upstream = net.connect(Number(port), host, () => {
+        if (verb === 'CONNECT') client.write('HTTP/1.1 200 Connection Established\r\n\r\n')
+        piping = true
+        if (forwardText !== null) upstream.write(forwardText)
+        upstream.on('data', (data) => client.write(data))
+      })
+      upstream.on('error', () => client.destroy())
+    })
+    client.on('error', () => upstream?.destroy())
+  })
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }))
+  })
+}
+
+async function stopTunnelProxy(proxy) {
+  proxy.server.closeAllConnections?.()
+  await new Promise((resolve) => proxy.server.close(resolve))
+}
+
+test('parseWarpMode: proxy mode is never read as a tunnel', () => {
+  assert.equal(parseWarpMode('(consumer overrides)\tMode: WarpProxy on port 40001'), 'proxy')
+  assert.equal(parseWarpMode('(default)\tMode: Warp'), 'tunnel')
+  assert.equal(parseWarpMode('Mode: WarpWithDnsOverHttps'), 'tunnel')
+  assert.equal(parseWarpMode('Mode: WarpWithDnsOverTls'), 'tunnel')
+  assert.equal(parseWarpMode('Mode: TunnelOnly'), 'tunnel')
+  assert.equal(parseWarpMode('nothing useful here'), 'unknown')
+  assert.equal(parseWarpMode(''), 'absent')
+  assert.equal(parseWarpMode(undefined), 'absent')
+})
+
+test('warpProxyCandidates: explicit URL wins, defaults are probed in order', () => {
+  assert.deepEqual(warpProxyCandidates({}), ['http://127.0.0.1:40001/', 'http://127.0.0.1:40000/'])
+  assert.deepEqual(warpProxyCandidates({ warpPorts: [40002, 40002, 40003] }), ['http://127.0.0.1:40002/', 'http://127.0.0.1:40003/'])
+  assert.deepEqual(warpProxyCandidates({ warpProxyUrl: 'http://127.0.0.1:4999' }), ['http://127.0.0.1:4999/'])
+  assert.throws(() => warpProxyCandidates({ warpProxyUrl: 'socks5://x' }), /unsupported scheme/)
+  assert.throws(() => warpProxyCandidates({ warpProxyUrl: 'not a url' }), /not a URL/)
+  assert.throws(() => warpProxyCandidates({ warpPorts: [70000] }), /not a TCP port/)
+})
+
+test('normalizeWarpConfig: opt-in, mutually exclusive with proxies, clamped', () => {
+  assert.deepEqual(normalizeWarpConfig({}), { enabled: false })
+  const on = normalizeWarpConfig({ warp: true })
+  assert.equal(on.enabled, true)
+  assert.equal(on.repair, false)
+  assert.equal(on.retryMs, 60_000)
+  assert.equal(normalizeWarpConfig({ warp: 'auto', warpRetryMs: 1 }).retryMs, 5_000)
+  assert.throws(() => normalizeWarpConfig({ warp: true }, { proxies: ['http://127.0.0.1:1'] }), /mutually exclusive/)
+})
+
+test('createEgressManager: swaps the dispatcher only while the endpoint answers', async () => {
+  const calls = []
+  let answer = 'http://127.0.0.1:40001/'
+  const manager = createEgressManager({ enabled: true, candidates: ['http://127.0.0.1:40001/'], retryMs: 60_000, repair: false }, {
+    ensureWarpProxy: async function () { calls.push('ensure'); return { url: answer, mode: 'proxy' } },
+    createProxyDispatcher: function (urls) {
+      calls.push('dispatcher:' + urls.join(','))
+      return {
+        activate: function () { calls.push('activate'); return function () { calls.push('restore') } },
+        dispose: function () { calls.push('dispose') },
+      }
+    },
+  })
+  assert.equal(await manager.refresh(false), 'http://127.0.0.1:40001/')
+  assert.deepEqual(calls, ['ensure', 'dispatcher:http://127.0.0.1:40001/', 'activate'])
+  // Within the TTL nothing is re-probed.
+  assert.equal(await manager.refresh(false), 'http://127.0.0.1:40001/')
+  assert.equal(calls.filter((c) => c === 'ensure').length, 1)
+  // Once the endpoint dies the dispatcher is restored and the direct path wins.
+  answer = null
+  assert.equal(await manager.refresh(true), null)
+  assert.deepEqual(calls.slice(-2), ['restore', 'dispose'])
+  manager.dispose()
+})
+
+test('probeHttpProxy: a live tunnel answers, a closed port does not', async () => {
+  const log = []
+  const proxy = await startTunnelProxy(log)
+  const origin = await startServer(function (req, res) { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('ok') })
+  try {
+    const probeUrl = 'http://127.0.0.1:' + origin.port + '/health'
+    assert.equal(await probeHttpProxy('http://127.0.0.1:' + proxy.port, { probeUrl, timeoutMs: 4000 }), true)
+    assert.ok(log.some((row) => row.startsWith('CONNECT 127.0.0.1:' + origin.port)))
+  } finally {
+    await stopTunnelProxy(proxy)
+    await closeServer(origin.server)
+  }
+  assert.equal(await probeHttpProxy('http://127.0.0.1:1', { probeUrl: 'http://127.0.0.1:1/', timeoutMs: 1000 }), false)
+})
+
+test('ensureWarpProxy: a tunnel-mode WARP is refused, never hijacked', async () => {
+  const exec = []
+  const outcome = await ensureWarpProxy({
+    candidates: ['http://127.0.0.1:40001/'],
+    repair: true,
+    probe: async function () { return false },
+    runner: {
+      settings: async function () { return { code: 0, stdout: '(default)\tMode: Warp\n', stderr: '' } },
+      exec: async function (args) { exec.push(args.join(' ')); return { code: 0, stdout: '', stderr: '' } },
+    },
+  })
+  assert.equal(outcome.url, null)
+  assert.equal(outcome.mode, 'tunnel')
+  assert.match(outcome.reason, /tunnel mode/)
+  assert.deepEqual(exec, [])
+})
+
+test('ensureWarpProxy: repair asks for proxy mode, sets the port and connects', async () => {
+  const exec = []
+  let probes = 0
+  const outcome = await ensureWarpProxy({
+    candidates: ['http://127.0.0.1:40555/'],
+    repair: true,
+    probe: async function () { probes += 1; return probes > 1 },
+    runner: {
+      settings: async function () { return { code: 0, stdout: '(default)\tMode: WarpProxy on port 40001\n', stderr: '' } },
+      exec: async function (args) { exec.push(args.join(' ')); return { code: 0, stdout: 'Success', stderr: '' } },
+    },
+  })
+  assert.equal(outcome.repaired, true)
+  assert.equal(outcome.url, 'http://127.0.0.1:40555/')
+  assert.deepEqual(exec, [
+    '--accept-tos mode proxy',
+    '--accept-tos proxy port 40555',
+    '--accept-tos connect',
+  ])
+})
+
+test('ensureWarpProxy: a failing repair reports why instead of pretending', async () => {
+  const outcome = await ensureWarpProxy({
+    candidates: ['http://127.0.0.1:40001/'],
+    repair: true,
+    probe: async function () { return false },
+    runner: {
+      settings: async function () { return { code: 0, stdout: 'Mode: WarpProxy on port 40001', stderr: '' } },
+      exec: async function () { return { code: 1, stdout: '', stderr: 'sudo: a password is required', error: null } },
+    },
+  })
+  assert.equal(outcome.url, null)
+  assert.match(outcome.reason, /failed/)
+  assert.match(outcome.reason, /password is required/)
+})
+
+test('apply: warp and proxies cannot both own the dispatcher', async () => {
+  const plugin = await loadPlugin()
+  const { ctx } = fakeContext()
+  assert.throws(function () {
+    plugin.apply(ctx, { warp: true, proxies: ['http://127.0.0.1:40001'] })
+  }, /mutually exclusive/)
+})
+test('apply: warp routes the fetch provider through the resolved endpoint', async () => {
+  const undici = await import('undici')
+  const before = undici.getGlobalDispatcher()
+  const log = []
+  const upstream = await startServer(function (request, response) {
+    response.setHeader('content-type', 'text/plain')
+    response.end('WARP-BODY')
+  })
+  const proxy = await startTunnelProxy(log)
+  const plugin = await loadPlugin()
+  const { ctx, registered } = fakeContext()
+  plugin.apply(ctx, {
+    warp: true,
+    warpProxyUrl: 'http://127.0.0.1:' + proxy.port,
+    warpProbeUrl: 'http://127.0.0.1:' + upstream.port + '/health',
+    networkPolicy: { allowPrivateHosts: true },
+    searchCacheTtlMs: 0,
+    fetchCacheTtlMs: 0,
+  })
+  try {
+    const result = await registered.fetch[0].fetch({ url: 'http://127.0.0.1:' + upstream.port + '/page' }, undefined)
+    assert.equal(result.statusCode, 200)
+    assert.equal(result.body.content, 'WARP-BODY')
+    assert.ok(log.some((row) => row === 'CONNECT 127.0.0.1:' + upstream.port), 'fetch must travel through the WARP endpoint')
+  } finally {
+    for (const cleanup of registered.cleansups) cleanup()
+    undici.setGlobalDispatcher(before)
+    await stopTunnelProxy(proxy)
+    await closeServer(upstream.server)
+  }
+})

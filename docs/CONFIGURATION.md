@@ -42,6 +42,13 @@ The `ctx.web` seam itself has only two config keys:
 | `networkPolicy` | object | `{}` | Public-host/DNS/redirect policy for fetch targets; see below |
 | `childEnvAllowlist` | string[] | unset | Extra environment names passed to the modsearch CLI child; see below |
 | `proxies` | string[] | unset | Operator egress proxies for every plugin-issued HTTP call; see below |
+| `warp` | boolean \| `'auto'` | unset | Let the plugin own Cloudflare WARP egress: it finds a live WARP proxy endpoint (or repairs it), routes its HTTP calls through it and falls back to the direct path when it dies; see below |
+| `warpProxyUrl` | string | unset | Explicit WARP proxy URL; overrides port probing |
+| `warpPorts` | number[] | `[40001, 40000]` | Local ports probed for the WARP proxy when `warpProxyUrl` is not set |
+| `warpRepair` | boolean | `false` | Allow the plugin to run `warp-cli` (proxy mode, port, connect) when the endpoint is down; needs the narrow sudoers rule documented below |
+| `warpSudo` | boolean | `true` | Run repair commands as `sudo -n warp-cli` (set `false` only when warp-cli needs no elevation) |
+| `warpProbeUrl` | string | `https://1.1.1.1/cdn-cgi/trace` | Endpoint probed through a candidate proxy to prove the tunnel carries traffic |
+| `warpRetryMs` | number | `60000` | How long a probe result (alive or dead) is trusted before re-probing |
 
 Full example:
 
@@ -137,6 +144,63 @@ environment if needed. The dispatcher swap is process-wide for the duration
 of the plugin's life, because Node's global fetch has no per-call dispatcher
 slot.
 
+## WARP egress owned by the plugin (`warp`)
+
+`warp: true` hands WARP to the plugin instead of to the operator: on every
+search/fetch the plugin re-resolves a WARP proxy endpoint (TTL
+`warpRetryMs`), swaps the global dispatcher in while it answers and restores
+it the moment it stops answering, so an engine call never fails just because
+the tunnel died. `warp` and `proxies` are mutually exclusive — one egress
+owner per process.
+
+```yaml
+- id: mulqi-websearch
+  config:
+    warp: true
+    warpRepair: true        # needs the sudoers rule below
+    warpPorts: [40001, 40000]
+```
+
+Coexistence with Tailscale (the reason for the tunnel-mode guard): WARP
+**proxy mode** owns no routes and no DNS — it only listens on
+`127.0.0.1:<port>` (SOCKS5 + HTTP CONNECT) — so `tailscaled` keeps the
+default route, MagicDNS and the Funnel. If `warp-cli settings` reports a
+*tunnel* mode (`Warp`, `WarpWithDnsOverHttps`, `WarpWithDnsOverTls`,
+`TunnelOnly`), the plugin refuses to touch WARP and falls back to the direct
+path instead of hijacking the overlay.
+
+Host prerequisites (verified on this WSL host, see docs/TROUBLESHOOTING.md):
+
+1. `warp-cli --accept-tos mode proxy` + `proxy port <port>` + `connect`
+   (proxy mode is MASQUE only; WireGuard is rejected by warp-svc).
+2. Passwordless sudo for those exact subcommands — sudo refuses wildcards in
+   command arguments, so ports are listed explicitly:
+
+   ```sudoers
+   Cmnd_Alias MULQI_WARP = \
+     /usr/bin/warp-cli settings, \
+     /usr/bin/warp-cli --accept-tos status, \
+     /usr/bin/warp-cli --accept-tos mode proxy, \
+     /usr/bin/warp-cli --accept-tos proxy port 40000, \
+     /usr/bin/warp-cli --accept-tos proxy port 40001, \
+     /usr/bin/warp-cli --accept-tos connect, \
+     /usr/bin/warp-cli --accept-tos disconnect
+   administrator ALL=(root) NOPASSWD: MULQI_WARP
+   ```
+
+   `mode warp` is deliberately absent: nothing (plugin or shell) can switch
+   WARP into a tunnel mode without a real password.
+3. On WSL NAT, `eth0` must be MTU ~1400: the default 1280 makes the MASQUE
+   QUIC stream lose packets and idle-time out (the tunnel reports Connected
+   while every proxied request hangs). A one-shot systemd unit setting the
+   MTU at boot is the durable fix.
+
+Measured with `warp: true` on this host: plugin fetch egress
+`2a09:bac5:3a23:18be::277:8` (Cloudflare WARP) versus direct
+`158.140.180.27`, and a forced `ddg` search returning 3 sources through the
+tunnel. With WARP disconnected first, `warpRepair: true` reconnected it
+(`mode proxy` → `proxy port 40001` → `connect`) and the very next fetch
+already left through WARP.
 ## Search result cache
 
 Successful normalized search outcomes are kept in a bounded in-memory cache

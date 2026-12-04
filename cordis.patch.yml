@@ -16,14 +16,16 @@
     - id: mulqi-websearch
       name: mulqi-websearch
 
-# Cloudflare WARP egress (2026 client, daemon `mode proxy`): the daemon owns no
-# routes and no DNS, so this proxy coexists with Tailscale. Kept in the bundle
-# layer so the plugin carries its own egress default; a profile-level row with
-# the same id overrides it (for example `proxies: []` on a direct-egress host).
+# Cloudflare WARP egress, owned by this plugin: it finds a live WARP proxy
+# endpoint (repairing it through warp-cli when asked), routes its HTTP calls
+# through it and falls back to the direct path when the tunnel dies. Proxy
+# mode owns no routes and no DNS, so Tailscale keeps routing and MagicDNS;
+# a tunnel-mode WARP is refused instead of hijacked. A profile-level row with
+# the same id overrides this block (e.g. `warp: false` on a direct host).
 - id: mulqi-websearch
   config:
-    proxies:
-      - "http://127.0.0.1:40001"
+    warp: true
+    warpRepair: true
 
 - id: web
   config:

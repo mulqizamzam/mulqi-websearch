@@ -112,6 +112,22 @@ Two fixes:
    proxied egress `104.28.245.128`; the plugin's forced `ddg` engine returned
    3 sources in ~0.8 s through the proxy (~3 s direct).
 
+   Plugin-owned variant (`warp: true`): the plugin probes
+   `warpPorts` (`[40001, 40000]`) and swaps its egress dispatcher itself;
+   `warpRepair: true` additionally runs `mode proxy` → `proxy port <p>` →
+   `connect` through `sudo -n`, so the passwordless sudoers rule must list
+   those exact subcommands (sudo rejects wildcards in command arguments).
+   `mode warp` must stay out of that rule: only proxy mode is safe beside
+   Tailscale.
+
+   WSL NAT + MASQUE: proxy mode only supports MASQUE (QUIC over UDP);
+   WireGuard is rejected with `Proxy mode only supports MASQUE`. On WSL NAT
+   with the default `eth0` MTU 1280 the QUIC stream loses packets, reports
+   `Connected` while every proxied request hangs (curl rc=28/35, warp-svc log
+   `idle timeout expired` / `NoStreamState`). Raising the MTU to 1400 fixed
+   it on this host (`systemd` unit: `ip link set dev eth0 mtu 1400`,
+   enabled at boot).
+
    WSL failure modes (all hit while validating):
    - `Configuring initial firewall rules` hangs → `iptables` is not installed
      (the daemon shells out to it).

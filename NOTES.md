@@ -449,3 +449,42 @@ Temuan penting saat verifikasi: bundle `mulqi-websearch` TIDAK ada lagi di
 tidak memuat layer ini. GUI yang sedang berjalan masih memakai plugin
 (boot sebelumnya); setelah restart mulqi hilang kecuali bundle diaktifkan
 ulang. Baris WARP di atas baru berefek setelah bundle dimount lagi.
+
+### WARP milik plugin (`warp: true`) — 2026-12-04
+
+`lib/warp.js` baru: `warpProxyCandidates()`, `parseWarpMode()`,
+`probeHttpProxy()`, `ensureWarpProxy()`, `runCommand()`. `lib/index.js`
+menambah `normalizeWarpConfig()` + `createEgressManager()`: egress WARP
+diselesaikan ulang per TTL (`warpRetryMs`, default 60 s), dispatcher global
+ditukar hanya saat endpoint menjawab, dan dikembalikan saat mati sehingga
+panggilan jatuh ke jalur langsung, bukan gagal. `warp` + `proxies` = tolak
+(satu pemilik egress). Cache key ikut memuat URL egress.
+
+Guard Tailscale: `parseWarpMode()` membaca baris `Mode:` dari `warp-cli
+settings`. Mode tunnel (`Warp`, `WarpWithDnsOverHttps`, `WarpWithDnsOverTls`,
+`TunnelOnly`) → plugin MENOLAK menyentuh WARP (fallback direct). Hanya mode
+`WarpProxy` yang dipakai/repair, jadi route/DNS/MagicDNS/Funnel Tailscale
+tidak tersentuh.
+
+Repair: `mode proxy` → `proxy port <port>` → `connect` lewat `sudo -n`
+(sudoers sempit `/etc/sudoers.d/mulqi-warp`; `mode warp` sengaja TIDAK
+diizinkan, sudo menolak wildcard argumen jadi port 40000/40001 ditulis
+eksplisit). Setelah repair, probe diulang 3× (1,5 s) karena tunnel butuh
+beberapa detik sebelum membawa trafik.
+
+Kendala host yang ditemukan saat validasi live (WSL NAT):
+- Proxy mode HANYA MASQUE; WireGuard ditolak warp-svc
+  (`InvalidKey("Proxy mode only supports MASQUE")`).
+- `eth0` MTU default 1280 → QUIC loss, tunnel `Connected` tapi semua request
+  proxy menggantung (curl rc=28/35, log `idle timeout expired`,
+  `NoStreamState`). MTU 1400 menyelesaikannya; dipersist lewat unit
+  `wsl-mtu.service` (`ip link set dev eth0 mtu 1400`, enabled).
+- Probe default `https://1.1.1.1/cdn-cgi/trace` (200 di ~70 ms); ipify
+  dihindari karena 429 terlihat seperti proxy mati.
+
+Bukti live: fetch plugin via WARP = `2a09:bac5:3a23:18be::277:8` vs direct
+`158.140.180.27`; `ddg` 3 sumber lewat tunnel. Dengan WARP dimatikan dulu,
+`warpRepair: true` menyalakannya lagi dan fetch berikutnya langsung lewat
+WARP. Suite 115 → 125 tes (10 tes WARP: parse mode, kandidat, mutual
+exclusive, TTL manager, probe tunnel nyata, guard tunnel-mode, urutan repair,
+repair gagal, E2E fetch lewat endpoint). Bench gate hijau.
