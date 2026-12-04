@@ -88,6 +88,12 @@ A refusal (`BLOCKED`: HTTP 202 anti-bot, 403, 429, challenge page) is treated as
 
 ## Proxy egress (`proxies`)
 
+This bundle ships the WARP proxy default in its own `cordis.patch.yml`
+(`- id: mulqi-websearch` -> `config.proxies`), so the plugin carries its egress
+setting instead of the profile. A profile-level row with the same id overrides
+it (for example `proxies: []` on a host that must egress directly, or another
+proxy URL); the plugin degrades to the direct path when `proxies` is empty.
+
 `proxies` is a list of `http(s)` proxy URLs (validated at load; a bad entry
 fails the whole plugin load with an actionable `config.proxies: ...` error).
 When non-empty, every HTTP call the plugin issues — search engines,

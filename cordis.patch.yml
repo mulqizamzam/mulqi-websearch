@@ -16,6 +16,15 @@
     - id: mulqi-websearch
       name: mulqi-websearch
 
+# Cloudflare WARP egress (2026 client, daemon `mode proxy`): the daemon owns no
+# routes and no DNS, so this proxy coexists with Tailscale. Kept in the bundle
+# layer so the plugin carries its own egress default; a profile-level row with
+# the same id overrides it (for example `proxies: []` on a direct-egress host).
+- id: mulqi-websearch
+  config:
+    proxies:
+      - "http://127.0.0.1:40001"
+
 - id: web
   config:
     searchProvider: mulqi-websearch

@@ -432,3 +432,20 @@ connectivity-check disable (wajib di WSL) -> connect.
   sehingga connectivity check harus dimatikan, port 40000 dianggap terikat
   padahal ss bersih (pindah ke 40001), dan tunnel pernah putus 'Manual
   Disconnection' saat WSL flap jaringan (pulih dengan connect ulang).
+
+### WARP egress dipindah ke bundle patch plugin (2026-12-04)
+
+Entry `- id: mulqi-websearch config: proxies` keluar dari profile patch
+(`/home/administrator/.dsh/profiles/web/cordis.patch.yml`) dan masuk ke
+`cordis.patch.yml` repo ini, jadi plugin membawa default egress-nya sendiri.
+Profile tetap bisa override dengan baris ber-id sama (mis. `proxies: []`).
+
+Bukti komposisi: profile probe minimal (`bundles: [mulqi-websearch]`)
+menghasilkan `- id: mulqi-websearch ... config: proxies: [http://127.0.0.1:40001]`.
+
+Temuan penting saat verifikasi: bundle `mulqi-websearch` TIDAK ada lagi di
+`dsh.profile.bundles` profile web (package.json dimutakhirkan 2026-12-04
+09:54, bukan oleh sesi ini), sehingga `dsh --profile web --dump-config`
+tidak memuat layer ini. GUI yang sedang berjalan masih memakai plugin
+(boot sebelumnya); setelah restart mulqi hilang kecuali bundle diaktifkan
+ulang. Baris WARP di atas baru berefek setelah bundle dimount lagi.
