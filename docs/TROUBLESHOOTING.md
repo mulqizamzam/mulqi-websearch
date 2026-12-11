@@ -221,6 +221,10 @@ A tool result contained `undefined` or a non-finite number. `clean()` in `lib/in
 
 The direct request failed - non-2xx status, empty body, or a network error - so `mulqi-fetch` replayed the closest Wayback Machine capture and served that instead. `archiveUrl` names the capture and `archivedAt` its date, and `url` is still the URL you asked for. If the direct failure matters more than the content (for example you are auditing a 404), set `fetchArchiveFallback: false`. Policy refusals (`FETCH_*`) never reach the archive, and a capture older than the page you expected is exactly what the archive has: check `archivedAt` before trusting numbers or prices from it.
 
+## Garbled characters in a fetched body
+
+A body is decoded with the charset it declares: HTTP header first, then a `<meta charset>` in the first 2KB, then UTF-8. If the text still looks wrong, the page is declaring nothing and serving a legacy encoding anyway (some sites omit both) - the body then decodes as UTF-8 with replacement characters. `charset` in the result names the non-UTF-8 encoding that was used; `charsetRejected` means the declared label is not one this runtime can decode, so UTF-8 was used instead. A declared legacy charset is overridden when the bytes are valid UTF-8, which is the common misconfiguration (header says `windows-1252`, body is UTF-8): that page renders correctly with no `charset` field.
+
 ## Truncation looks wrong
 
 `truncated: true` means `sources[]` was cut to `maxResults`, generated `content` / a `summary` was cut to `maxBodyChars`, an envelope array exceeded 50 items or a field exceeded 1000 characters, or the HTTP body had more data after the cap. A body that ends exactly at the cap reports `truncated: false` because nothing was discarded. A 100000-character search or X summary at `maxBodyChars: 500` returns 500 characters with `truncated: true`.

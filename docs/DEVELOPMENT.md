@@ -10,6 +10,7 @@ lib/result-cache.js      bounded single-flight TTL cache for search outcomes
 lib/metrics.js           bounded process-start search metrics for search_stats
 lib/html-distill.js      conservative HTML-to-text distillation for fetch bodies
 lib/archive.js           Wayback availability parsing and raw-capture URL rewriting
+lib/charset.js           charset precedence, <meta> sniffing, UTF-8 validity checks
 bench/bench.mjs          offline performance benchmark (fixture + mock-backend)
 test/regression.test.mjs core Node built-in tests
 test/perf-cache.test.mjs cache + parser performance regressions
@@ -18,6 +19,7 @@ test/foundation.test.mjs cache normalization, canonical dedupe, cache stats, met
 test/wave-b.test.mjs     domain diversity, HTML distill, fetch cache, stale-if-error
 test/wave-c.test.mjs     fetch_many, search_many, search_then_read
 test/archive.test.mjs    Wayback fallback: pure helpers + offline replay path
+test/charset.test.mjs    header/meta precedence, legacy decoding, misdeclared UTF-8, caps
 cordis.patch.yml         bundle patch
 docs/                    this documentation
 README.md                overview and navigation
@@ -44,7 +46,7 @@ node --check lib/backends.js lib/scheduler.js lib/index.js
 node --test test/regression.test.mjs
 ```
 
-At v1.7.0 (2026-12-12) the suite reports 168 tests across 10 files (regression 65, warp 18, wave-c 16, wave-b 14, proxy 14, perf-cache 13, archive 9, egress 7, foundation 7, engines 5), 0 failures, in about 11 seconds. The wall time is dominated by `test/proxy.test.mjs` (its stall-guard and cooldown fixtures); the other nine files finish in under 3 seconds combined. `npm test` names the files explicitly (`node --test test/*.test.mjs`): a bare `node --test` also loads `test/helpers.mjs` as a zero-test file and reports it as one extra passing test. It uses only `node:assert`, `node:http`, `node:test`, and temporary files — no test framework or new dependency. The first search test patches `RoundRobinScheduler.prototype.search` so the suite stays offline; overriding the provider does not work because `advanced_search.execute()` calls the scheduler directly.
+At v1.7.0 (2026-12-12) the suite reports 182 tests across 11 files (regression 65, warp 18, wave-c 16, charset 14, wave-b 14, proxy 14, perf-cache 13, archive 9, egress 7, foundation 7, engines 5), 0 failures, in about 11 seconds. The wall time is dominated by `test/proxy.test.mjs` (its stall-guard and cooldown fixtures); the other nine files finish in under 3 seconds combined. `npm test` names the files explicitly (`node --test test/*.test.mjs`): a bare `node --test` also loads `test/helpers.mjs` as a zero-test file and reports it as one extra passing test. It uses only `node:assert`, `node:http`, `node:test`, and temporary files — no test framework or new dependency. The first search test patches `RoundRobinScheduler.prototype.search` so the suite stays offline; overriding the provider does not work because `advanced_search.execute()` calls the scheduler directly.
 
 ## What the tests lock
 
@@ -62,6 +64,7 @@ At v1.7.0 (2026-12-12) the suite reports 168 tests across 10 files (regression 6
 | Wave 2 | domain diversity cap; HTML distillation guard; fetch cache 2xx-only behavior; stale-if-error without inflating fresh engine metrics |
 | Wave 3 | bounded `fetch_many`, `search_many`, and `search_then_read` workflows; shared batch budgets; renderer cards that do not dump full bodies |
 | Archive | availability-payload validation; raw-capture URL rewriting; 404 and network-error rescue; unchanged 404 when no capture exists; opt-out honored; `FETCH_*` refusal never laundered through the archive |
+| Charset | header charset wins; `<meta charset>` and `<meta http-equiv>` used only without a header; UTF-8 bytes override a misdeclared legacy label; unknown label falls back with `charsetRejected`; character cap still enforced on the buffered path |
 
 ## Local development loop
 

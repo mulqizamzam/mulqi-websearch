@@ -657,3 +657,28 @@ ronde). Suite 127 → 128 tes (cache menyimpan hasil ter-cap), verify hijau.
   introducing-twitter-polls` (403) -> 3927 char, 4,5 s. URL mati tanpa
   capture (`w3.org/TR/this-page-does-not-exist-9f2b`) -> 404 asli,
   `archived: false`, +1,2 s untuk lookup.
+
+## Charset-aware fetch decoding (2026-12-12)
+
+- `new TextDecoder()` selalu UTF-8: halaman yang menyatakan windows-1252,
+  Shift_JIS, GBK, atau windows-1251 sebelumnya tiba sebagai karakter pengganti
+  (U+FFFD). Fetch tetap "sukses" dan model menerima teks rusak tanpa error.
+- Urutan (mengikuti standar HTML): charset header Content-Type, lalu
+  `<meta charset>` / `<meta http-equiv>` pada 2KB pertama, lalu UTF-8. Charset
+  legacy yang dideklarasikan TETAP kalah bila byte-nya UTF-8 valid
+  (`isUtf8Prefix`), karena header windows-1252 di atas byte UTF-8 adalah salah
+  konfigurasi yang sangat umum; byte yang menentukan, bukan header.
+- `lib/charset.js`: `charsetFromContentType`, `sniffHtmlCharset`,
+  `isUtf8Prefix`, `decoderFor`. `readCapped` dipecah: jalur streaming UTF-8
+  tanpa buffer (default), dan jalur buffer untuk HTML tanpa charset atau
+  charset legacy, dibatasi `maxBodyChars * 3 + 16` byte.
+- Field baru hasil fetch: `charset` (hanya bila bukan UTF-8) dan
+  `charsetRejected` (label tak dikenal, jatuh ke UTF-8).
+- Suite 168 -> 182 (14 test charset), 0 gagal; bench gate hijau.
+- Validasi live: soumu.go.jp (Shift_JIS hanya di `<meta>`, header tanpa
+  charset) 5178 karakter pengganti -> 0, teks Jepang benar,
+  `charset: shift_jis`, 643 ms; w3.org/TR/1999/REC-html401 (header
+  iso-8859-1, byte UTF-8) -> UTF-8 tanpa field `charset`; dpr.go.id (UTF-8)
+  tidak berubah.
+- Tidak diubah: `readCappedBody` di `lib/backends.js` (SearXNG JSON) tetap
+  UTF-8; JSON wajib UTF-8 (RFC 8259), sniffing di sana hanya menambah risiko.

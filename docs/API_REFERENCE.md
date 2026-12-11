@@ -70,10 +70,14 @@ Returns `WebSearchResult`:
   archived?: boolean   // served from the Wayback Machine
   archivedAt?: string  // capture time, e.g. "2024-01-02T03:04:05Z"
   archiveUrl?: string  // the replayed capture that produced the body
+  charset?: string     // non-UTF-8 charset the body was decoded with
+  charsetRejected?: string // declared charset this runtime cannot decode
 }
 ```
 
 A non-2xx HTTP response is still a result; the status code is part of the resource state. Only `http:` and `https:` are allowed. Both HTTP fetch and modsearch fallback run inside the same 100000ms abortable deadline.
+
+Bodies are decoded with the encoding the response actually declares: HTTP `Content-Type` charset first, then a `<meta charset>` / `<meta http-equiv>` declaration in the first 2KB of HTML, then UTF-8. A declared legacy charset still loses to UTF-8 when the bytes are valid UTF-8, because misdeclaring `windows-1252` over UTF-8 is a common real-world bug and the bytes settle it. `charset` is reported only when the body was decoded with something other than UTF-8; `charsetRejected` names a declared label this runtime cannot decode (the body is then UTF-8).
 
 When the direct request fails - non-2xx status, empty body, or a network error - the provider asks the Wayback Machine for a capture before giving up. A successful replay is returned with `archived: true`, `archivedAt`, and `archiveUrl`, and `url` stays the URL that was requested. If no capture exists, the direct response or the original error is returned unchanged. `fetchArchiveFallback: false` disables the attempt.
 

@@ -321,6 +321,8 @@ Wave 2 adds two configuration keys:
 - `fetchDistillHtml` controls HTML-to-text distillation on the HTTP fetch path.
 - `fetchCacheTtlMs` controls the bounded in-memory cache for successful 2xx fetch results.
 
+Fetch decoding has no configuration key: the response charset is taken from the `Content-Type` header, then from a `<meta>` declaration, then UTF-8, with valid UTF-8 bytes overriding a misdeclared legacy label. Only an HTML body that declares no charset is buffered up to `maxBodyChars * 3 + 16` bytes so the encoding can be settled from `<meta>` or the bytes; every UTF-8 body keeps streaming without buffering.
+
 Stale-if-error uses a fixed one-hour stale window when the normal search cache is enabled; it is not separately configurable.
 
 The archive fallback adds two keys. `fetchArchiveFallback` (default `true`) makes a failed fetch ask the Wayback Machine for a capture: a non-2xx status, an empty body, or a network error triggers one lookup plus one replay fetch, each bounded by 5000ms. A `FETCH_*` policy refusal is never retried against the archive, because a blocked host must stay blocked, and neither is an egress-proxy failure. `fetchArchiveEndpoint` overrides the availability-API URL; it exists so a test or a self-hosted archive proxy can answer locally. The replay request goes through the same policy and egress pipeline as every other HTTP fetch, and asks for the raw capture (`id_`) so the archive's own banner is not distilled into the page. Dimension caveat: the fallback costs one round trip on pages that are already dead, so an operator with a metered egress link can turn it off.
