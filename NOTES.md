@@ -441,6 +441,16 @@ routable, dampak nol).
   child `node -e` (tanpa binary eksternal): exit code + stdout/stderr,
   deadline 300 ms, binary hilang (ENOENT), output 114 KB → 64 KiB. Suite
   139 → 143.
+- **Re-probe egress dibatasi 5 s (2026-12-12).** `refreshEgress()` dulu
+  menunggu `egress.refresh()` tanpa batas: satu TTL probe menjalankan
+  `warp-cli settings` (plain + `sudo -n`, masing-masing sampai 10 s) lalu
+  probe tiap kandidat (4 s) — dan seluruh biaya itu dibayar oleh search yang
+  memicunya, SEBELUM budget search mulai. `refreshEgressWithin(egress, 5_000)`
+  (export dari `lib/index.js`) me-race resolusi dengan timer; request lanjut
+  di jalur langsung, resolusi selesai di background dan dipakai panggilan
+  berikutnya (inflight dibagi, tidak ada probe ganda). Test: refresh
+  menggantung → `null` < 1.5 s, refresh cepat → URL, refresh gagal → `null`,
+  egress nonaktif → tidak memanggil refresh. Suite 143 → 145.
 
 ### Peringatan operasional (2026-12-03)
 

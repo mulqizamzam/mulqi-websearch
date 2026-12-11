@@ -163,6 +163,12 @@ it the moment it stops answering, so an engine call never fails just because
 the tunnel died. `warp` and `proxies` are mutually exclusive — one egress
 owner per process.
 
+A re-probe runs `warp-cli` (plain, then `sudo -n`) and probes each candidate,
+so it is never waited on for more than 5 s by the request that triggered it:
+the call proceeds on the direct path while resolution continues in the
+background, and the next call sees the result. A dead-but-dropping endpoint
+therefore costs a probe cycle, not a stalled search.
+
 ```yaml
 - id: mulqi-websearch
   config:

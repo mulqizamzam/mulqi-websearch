@@ -335,3 +335,26 @@ test('runCommand caps captured output and says so', async () => {
   assert.equal(result.stdout.length, MAX_COMMAND_OUTPUT_CHARS)
   assert.equal(result.truncated, true)
 })
+// A TTL re-probe spends real seconds in `warp-cli` and endpoint probes. It
+// must never be charged to the search that triggered it.
+const { refreshEgressWithin } = await import('../lib/index.js')
+
+test('refreshEgressWithin bounds a hanging probe and keeps the result when fast', async () => {
+  const startedAt = Date.now()
+  const hung = await refreshEgressWithin({ enabled: true, refresh: function () { return new Promise(function () {}) } }, 150)
+  assert.equal(hung, null)
+  assert.ok(Date.now() - startedAt < 1_500, 'the bound must end the wait')
+
+  const fast = await refreshEgressWithin({ enabled: true, refresh: async function () { return 'http://127.0.0.1:40001/' } }, 5_000)
+  assert.equal(fast, 'http://127.0.0.1:40001/')
+
+  const failing = await refreshEgressWithin({ enabled: true, refresh: async function () { throw new Error('probe failed') } }, 5_000)
+  assert.equal(failing, null, 'a failed probe falls back to direct, never throws')
+})
+
+test('refreshEgressWithin is a no-op when WARP is not the egress owner', async () => {
+  let called = 0
+  const url = await refreshEgressWithin({ enabled: false, refresh: function () { called += 1 } }, 5_000)
+  assert.equal(url, null)
+  assert.equal(called, 0)
+})
