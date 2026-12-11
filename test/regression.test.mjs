@@ -780,6 +780,52 @@ test('an abort during an attempt beats engine fallback', async () => {
   })
   assert.equal(fallbackRan, false, 'no fallback attempt runs after the caller aborts')
 })
+test('a successful search leaves a traceable record of every engine it tried', async () => {
+  const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
+  const scheduler = new RoundRobinScheduler([
+    { id: 'flaky', label: 'flaky', group: 'test', time: false, timeoutMs: 5_000, run: async function () { throw new Error('upstream 500') } },
+    { id: 'empty', label: 'empty', group: 'test', time: false, timeoutMs: 5_000, run: async function () { return { sources: [] } } },
+    { id: 'good', label: 'good', group: 'test', time: false, timeoutMs: 5_000, run: async function () { return { sources: [{ url: 'https://good.test/', title: 'good' }] } } },
+  ], { maxAttempts: 3 })
+  const secretQuery = 'query-that-must-not-be-stored'
+  const outcome = await scheduler.search({ query: secretQuery }, {}, {})
+  assert.equal(outcome.backend, 'good')
+  const [entry] = scheduler.recentSnapshot()
+  assert.equal(entry.ok, true)
+  assert.equal(entry.backend, 'good')
+  assert.deepEqual(entry.attempts.map((attempt) => attempt.backend), ['flaky', 'empty', 'good'])
+  assert.equal(entry.attempts[1].empty, true, 'a zero-hit answer is recorded as empty, not as a failure')
+  assert.equal(entry.attempts[0].ok, false)
+  assert.match(entry.attempts[0].error, /upstream 500/)
+  assert.ok(entry.ms >= 0)
+  // Diagnostics must never become a store of the caller's search terms.
+  assert.equal(JSON.stringify(scheduler.recentSnapshot()).includes(secretQuery), false)
+})
+
+test('a failed search records its terminal code once, not per attempt', async () => {
+  const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
+  const scheduler = new RoundRobinScheduler([
+    { id: 'a', label: 'a', group: 'test', time: false, timeoutMs: 5_000, run: async function () { throw new Error('a down') } },
+    { id: 'b', label: 'b', group: 'test', time: false, timeoutMs: 5_000, run: async function () { throw new Error('b down') } },
+  ], { maxAttempts: 2 })
+  await assert.rejects(() => scheduler.search({ query: 'q' }, {}, {}), (error) => error.code === 'MULQI_ALL_BACKENDS_FAILED')
+  const recent = scheduler.recentSnapshot()
+  assert.equal(recent.length, 1, 'one search is one record')
+  assert.equal(recent[0].ok, false)
+  assert.equal(recent[0].code, 'MULQI_ALL_BACKENDS_FAILED')
+  assert.equal(recent[0].attempts.length, 2)
+})
+
+test('the recent-search trail stays bounded', async () => {
+  const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
+  const scheduler = new RoundRobinScheduler([
+    { id: 'ok', label: 'ok', group: 'test', time: false, timeoutMs: 5_000, run: async function () { return { sources: [{ url: 'https://ok.test/', title: 'ok' }] } } },
+  ], { maxAttempts: 1 })
+  for (let index = 0; index < 13; index += 1) await scheduler.search({ query: 'q' + index }, {}, {})
+  const recent = scheduler.recentSnapshot()
+  assert.equal(recent.length, 10, 'the trail is bounded, so diagnostics cannot grow without limit')
+  assert.equal(recent.every((entry) => entry.ok), true)
+})
 test('capPage bounds envelope arrays and their string fields', async () => {
   const mod = await loadPlugin()
   const { ctx, registered } = fakeContext()
@@ -1162,6 +1208,11 @@ test('search_stats reports engine cooldowns without probing', async () => {
     assert.match(row.lastError, /upstream said no/)
     assert.deepEqual(value.egress.blocked, [])
     assert.equal(value.totalHealth ?? value.health.length, 1)
+    // The failed search left a trail: one record, terminal code, engine ids.
+    assert.equal(value.recent.length, 1)
+    assert.equal(value.recent[0].code, 'MULQI_ALL_BACKENDS_FAILED')
+    assert.deepEqual(value.recent[0].attempts.map((attempt) => attempt.backend), ['cool-down'])
+    assert.equal(JSON.stringify(value.recent).includes('anything'), false, 'search terms never reach diagnostics')
   } finally {
     backends.BACKENDS.length = 0
     backends.BACKENDS.push(...saved)

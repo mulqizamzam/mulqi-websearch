@@ -156,6 +156,8 @@ No parameters.
 
 Output: `ok`, `sinceProcessStart`, `cache` (`enabled`, `hits`, `misses`, `inFlightJoins`, `hitRate`, `size`, `maxEntries`), `fetchCache` (`enabled`, `hits`, `misses`, `inFlightJoins`, `size`, `maxEntries`), `engines[]` (`id`, `attempts`, `ok`, `empty`, `failed`, `blocked`, `avgMs`, `p50Ms`, `p95Ms`, `lastError`), `totals` (`searches`, `aborted`, `budgetExhausted`, `noResults`, `allBackendsFailed`, `staleServed`, `avgWallMs`, `p50WallMs`, `p95WallMs`), `health[]` (the scheduler's live view: `id`, `label`, `group`, `tier`, `timeFilter`, `needsKey`, `keyPresent`, `failures`, `blockedCount`, `coolingMs`, `lastBlockedAt`, `lastOkAt`, `lastMs`, `lastError`), and `egress` (`owner`, `active`, `proxies`, `guardMs`, `reason`, plus `suspicious` and `blocked[]`). `health[]` is read from memory: no probe, no network, no state change — it answers "why is this slow?" when an engine sits in cooldown.
 
+`recent[]` (newest last, at most 10) records what the last searches actually did: `at`, `ok`, `code` (the terminal error code, or `null` on success), `backend` (the engine that answered), `ms` (whole search), and `attempts[]` (`backend`, `ok`, `ms`, `empty`, `budgetLimited`, `timedOut`, `blocked`, `error`). It exists because `error.attempts` only covers searches that failed: a search that succeeded after burning four engines and twelve seconds used to leave no trace at all. The trail never stores the query text — search terms are caller data, not telemetry.
+
 Output also carries `egress`, the path a request takes right now:
 
 | Field | Meaning |
