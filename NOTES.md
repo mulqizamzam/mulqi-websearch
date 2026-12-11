@@ -433,6 +433,14 @@ routable, dampak nol).
   kosongkan `proxies` untuk egress langsung. WARP tetap punya perilaku lama:
   endpoint ditarik lalu retry direct. Test: proxy blackhole → error < 5 s,
   pesan menyebut proxy. Suite 131 → 133.
+- **runCommand diikat kontraknya (2026-12-12).** Jalur repair WARP berjalan
+  lewat proses nyata, tapi tidak punya test maupun batas output. Sekarang:
+  output per stream dipotong di `MAX_COMMAND_OUTPUT_CHARS` (64 KiB) dan hasil
+  menandai `truncated: true`; timeout mematikan process group (`detached` +
+  `process.kill(-pid)`) supaya `sudo`/wrapper tidak jadi orphan. Test memakai
+  child `node -e` (tanpa binary eksternal): exit code + stdout/stderr,
+  deadline 300 ms, binary hilang (ENOENT), output 114 KB → 64 KiB. Suite
+  139 → 143.
 
 ### Peringatan operasional (2026-12-03)
 

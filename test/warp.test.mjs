@@ -12,6 +12,8 @@ import {
   warpProxyCandidates,
   probeHttpProxy,
   ensureWarpProxy,
+  runCommand,
+  MAX_COMMAND_OUTPUT_CHARS,
 } from '../lib/warp.js'
 import { normalizeWarpConfig, createEgressManager } from '../lib/index.js'
 import { loadPlugin, fakeContext, startServer, closeServer } from './helpers.mjs'
@@ -289,4 +291,47 @@ test('apply: a tunnel that dies inside the TTL window fails over to direct', asy
     await stopTunnelProxy(proxy)
     await closeServer(upstream.server)
   }
+})
+
+// The repair path runs real processes through runCommand; these lock its
+// contract with `node -e` children so no external binary is required.
+const NODE = process.execPath
+
+test('runCommand captures stdout, the exit code, and stderr', async () => {
+  const ok = await runCommand(NODE, ['-e', 'process.stdout.write("hi")'], { timeoutMs: 10_000 })
+  assert.equal(ok.code, 0)
+  assert.equal(ok.stdout, 'hi')
+  assert.equal(ok.error, null)
+  assert.equal(ok.truncated, undefined)
+
+  const failed = await runCommand(NODE, ['-e', 'process.stderr.write("boom"); process.exit(3)'], { timeoutMs: 10_000 })
+  assert.equal(failed.code, 3)
+  assert.equal(failed.stderr, 'boom')
+  assert.equal(failed.error, null)
+})
+
+test('runCommand kills a hanging command at the deadline', async () => {
+  const startedAt = Date.now()
+  const result = await runCommand(NODE, ['-e', 'setTimeout(function () {}, 10000)'], { timeoutMs: 300 })
+  const elapsed = Date.now() - startedAt
+  assert.equal(result.code, null)
+  assert.equal(result.error, 'timeout after 300ms')
+  assert.ok(elapsed < 3_000, 'the deadline must bound the wait, elapsed ' + elapsed + 'ms')
+})
+
+test('runCommand reports a missing binary instead of throwing', async () => {
+  const result = await runCommand('mulqi-no-such-binary-xyz', [], { timeoutMs: 5_000 })
+  assert.equal(result.code, null)
+  assert.match(result.error, /ENOENT/)
+})
+
+test('runCommand caps captured output and says so', async () => {
+  const result = await runCommand(
+    NODE,
+    ['-e', 'process.stdout.write("x".repeat(' + (MAX_COMMAND_OUTPUT_CHARS + 50_000) + '))'],
+    { timeoutMs: 20_000 },
+  )
+  assert.equal(result.code, 0)
+  assert.equal(result.stdout.length, MAX_COMMAND_OUTPUT_CHARS)
+  assert.equal(result.truncated, true)
 })
