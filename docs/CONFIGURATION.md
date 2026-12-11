@@ -147,6 +147,10 @@ timeout. An explicit proxy list is never bypassed automatically — a silent
 fallback to the direct path would hide a broken tunnel and defeat the reason
 the proxy was configured. Clear `proxies` to egress directly.
 
+Routing is scoped to this plugin's own work (`lib/egress-scope.js`): other
+plugins and DSH's control plane in the same process keep the dispatcher that
+was installed before this one, even though undici's dispatcher is global.
+
 With more than one proxy, a member that refuses or cannot complete a
 connection is taken out of rotation for 30 s (`proxy-down` in the egress log;
 `search_stats` shows it under `egress.unhealthy`). Rotation never refuses all

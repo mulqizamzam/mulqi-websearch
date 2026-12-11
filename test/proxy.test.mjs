@@ -148,6 +148,39 @@ test('loopback traffic bypasses the proxy even while it is installed', async () 
   })
 })
 
+test('a request outside the plugin scope is never tunneled', async () => {
+  await withRestoredDispatcher(async function () {
+    const upstream = await startServer(function (request, response) {
+      response.setHeader('content-type', 'text/plain')
+      response.end('VIA-PROXY')
+    })
+    const proxy = await startProxy('127.0.0.1:' + upstream.port)
+    const mod = await loadPlugin()
+    const { ctx, registered } = fakeContext()
+    mod.apply(ctx, {
+      proxies: ['http://127.0.0.1:' + proxy.port],
+      networkPolicy: { allowPrivateHosts: true },
+      fetchCacheTtlMs: 0,
+    })
+    try {
+      // Same process, same global dispatcher, but not this plugin's async
+      // work: the proxy must not see it. DSH's gateway and every other plugin
+      // depend on this — the swap is process-wide, the routing is not.
+      await assert.rejects(
+        fetch('http://192.0.2.10:' + upstream.port + '/', { signal: AbortSignal.timeout(400) }),
+      )
+      assert.deepEqual(proxy.log, [], 'an outside request must not reach the proxy')
+
+      const result = await registered.fetch[0].fetch({ url: 'http://192.0.2.10:' + upstream.port + '/' }, undefined)
+      assert.equal(result.body.content, 'VIA-PROXY')
+      assert.equal(proxy.log.length, 1, 'the plugin\'s own fetch still tunnels')
+    } finally {
+      for (const cleanup of registered.cleansups) cleanup()
+      await stopProxy(proxy)
+      await closeServer(upstream.server)
+    }
+  })
+})
 test('no proxies leaves the proxy idle and traffic direct', async () => {
   await withRestoredDispatcher(async function () {
     const upstream = await startServer((request, response) => {
@@ -354,14 +387,16 @@ test('a fully cooling pool still attempts a member instead of refusing traffic',
     await new Promise(function (resolve) { probeServer.close(resolve) })
     const url = 'http://127.0.0.1:' + port
     const { createProxyDispatcher } = await import('../lib/proxy.js')
+    const { runInEgressScope } = await import('../lib/egress-scope.js')
     const wiring = createProxyDispatcher([url])
     const restore = wiring.activate()
     try {
-      await assert.rejects(fetch('http://192.0.2.10/'))
+      // Only the plugin's own async work is routed; the scope is the contract.
+      await assert.rejects(runInEgressScope(function () { return fetch('http://192.0.2.10/') }))
       assert.equal(wiring.poolState()[0].down, true)
       // Skipping is an optimization, never a gate: with every member down the
       // request is still attempted and fails on the connection, not on policy.
-      await assert.rejects(fetch('http://192.0.2.10/'))
+      await assert.rejects(runInEgressScope(function () { return fetch('http://192.0.2.10/') }))
     } finally {
       restore()
       wiring.dispose()
@@ -377,13 +412,14 @@ test('a cooling member returns to rotation when its cooldown expires', async () 
     await new Promise(function (resolve) { probeServer.close(resolve) })
     let clock = 1_000
     const { createProxyDispatcher } = await import('../lib/proxy.js')
+    const { runInEgressScope } = await import('../lib/egress-scope.js')
     const wiring = createProxyDispatcher(['http://127.0.0.1:' + port], {
       now: function () { return clock },
       cooldownMs: 5_000,
     })
     const restore = wiring.activate()
     try {
-      await assert.rejects(fetch('http://192.0.2.10/'))
+      await assert.rejects(runInEgressScope(function () { return fetch('http://192.0.2.10/') }))
       const down = wiring.poolState()[0]
       assert.equal(down.down, true)
       assert.equal(down.retryInMs, 5_000)

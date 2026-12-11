@@ -67,6 +67,23 @@ all therefore requires the global dispatcher. Only the modsearch CLI is out of
 reach for a different reason — it is a child process and uses its own
 `HTTP(S)_PROXY` environment.
 
+## Scope: only this plugin's work is routed
+
+undici's dispatcher is process-wide, so installing one affects every request
+in the process. The plugin therefore marks its own async work with
+`AsyncLocalStorage` (`lib/egress-scope.js`) and the dispatcher routes **only**
+that work:
+
+- `ctx.web.registerSearchProvider` / `registerFetchProvider` and every
+  `tools.register` entry run inside the scope, so engines, distillation and
+  the modsearch bridge inherit it;
+- anything else — DSH's model gateway, other plugins, operator code in the same
+  process — reaches the dispatcher without the marker and is forwarded to the
+  dispatcher that was installed before this one.
+
+Loopback bypass stays as defence in depth: a scoped request to `127/8`, `::1`
+or `*.localhost` still never tunnels.
+
 ## Proxy pools
 
 `proxies` accepts a list, tried round-robin. A member that fails at the
@@ -94,6 +111,7 @@ dispatcher swap never touched the running GUI.
 | `warp: true` (plugin resolves + repairs the endpoint) | `ip=104.28.204.79 warp=on`, egress owner `warp`, active `http://127.0.0.1:40001` | 184 ms |
 | pool `[dead, 40001]`, call 1 | `MULQI_EGRESS_UNREACHABLE`, dead member listed in `egress.unhealthy` | 14 ms |
 | pool `[dead, 40001]`, calls 2–3 | skipped the cooling member, `ip=104.28.204.79 warp=on` | ~200 ms |
+| same process, `fetch()` outside the plugin scope while `proxies` is active | `ip=158.140.182.0 warp=off` (direct, never tunneled) | 76 ms |
 
 Call 1 of the pool scenario is the honest cost of a refused member: one fast
 error, then the pool routes around it. No guard timeout, and no CLI fallback
