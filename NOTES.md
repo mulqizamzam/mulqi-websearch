@@ -696,7 +696,7 @@ ronde). Suite 127 → 128 tes (cache menyimpan hasil ter-cap), verify hijau.
    `charset.legacyDecodes/sniffedDecodes/rejectedLabels/byLabel` (maks 8
    label). Satu percobaan arsip = satu hitungan; opt-out tidak dihitung miss.
    Tidak menyimpan URL/body/kredensial. 4 test baru.
-3. **Health engine bertahan restart** (`d522f0f`). Tanpa ini, setiap restart
+3. **Health engine bertahan restart** (`29599c8`). Tanpa ini, setiap restart
    lupa bahwa ddg diblokir 20 menit lalu dan membakar attempt pertama untuk
    mengetahuinya lagi. `scheduler.exportHealth/importHealth` (hanya state masa
    depan; string error tidak ikut), `lib/health-state.js` (path lewat
