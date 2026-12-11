@@ -749,6 +749,37 @@ test('an engine reporting its own timeout still enters cooldown', async () => {
   assert.ok(row.coolingMs > 0, 'an engine-side timeout must still cool the engine, got coolingMs=' + row.coolingMs)
 })
 
+test('a ring with no usable engine reports MULQI_NO_BACKEND', async () => {
+  const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
+  const scheduler = new RoundRobinScheduler([
+    { id: 'gated', label: 'gated', group: 'test', time: false, timeoutMs: 5_000, key: 'GATED_KEY', run: async function () { return { sources: [] } } },
+  ], { maxAttempts: 2 })
+  await assert.rejects(
+    () => scheduler.search({ query: 'q' }, {}, {}),
+    function (error) {
+      assert.equal(error.code, 'MULQI_NO_BACKEND')
+      assert.match(error.message, /key-gated/)
+      return true
+    },
+  )
+})
+
+test('an abort during an attempt beats engine fallback', async () => {
+  const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
+  const controller = new AbortController()
+  let fallbackRan = false
+  const scheduler = new RoundRobinScheduler([
+    { id: 'slow', label: 'slow', group: 'test', time: false, timeoutMs: 5_000, run: function () { return new Promise(function (resolve) { setTimeout(function () { resolve({ sources: [{ url: 'https://a.test/', title: 'a' }] }) }, 120) }) } },
+    { id: 'fallback', label: 'fallback', group: 'test', time: false, timeoutMs: 5_000, run: async function () { fallbackRan = true; return { sources: [{ url: 'https://b.test/', title: 'b' }] } } },
+  ], { maxAttempts: 2, searchBudgetMs: 5_000 })
+  const pending = scheduler.search({ query: 'q' }, {}, {}, controller.signal)
+  setTimeout(function () { controller.abort() }, 10)
+  await assert.rejects(() => pending, function (error) {
+    assert.equal(error.code, 'MULQI_ABORTED')
+    return true
+  })
+  assert.equal(fallbackRan, false, 'no fallback attempt runs after the caller aborts')
+})
 test('capPage bounds envelope arrays and their string fields', async () => {
   const mod = await loadPlugin()
   const { ctx, registered } = fakeContext()

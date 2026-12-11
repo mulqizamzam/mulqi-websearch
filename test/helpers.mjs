@@ -6,7 +6,8 @@
  * startServer()  — a 127.0.0.1 HTTP fixture on an ephemeral port.
  * closeServer()  — closes a fixture server, draining in-flight connections.
  *
- * This module declares no tests; `node --test` runs it as a zero-test file.
+ * This module declares no tests. `npm test` names the test files explicitly so
+ * this helper is never loaded as a zero-test "passing" file.
  */
 import http from 'node:http'
 

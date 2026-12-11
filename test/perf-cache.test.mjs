@@ -168,6 +168,49 @@ test('an already-aborted signal bypasses the cache and still aborts', async () =
   }
 })
 
+test('the fetch cache stays bounded and drops the oldest entry', async () => {
+  const { createFetchCache } = await import(new URL('../lib/result-cache.js', import.meta.url).href)
+  const cache = createFetchCache({ ttlMs: 60_000, maxEntries: 2 })
+  let calls = 0
+  const compute = function (tag) {
+    return async function () {
+      calls += 1
+      return { url: 'https://' + tag + '.test/', statusCode: 200, body: { kind: 'text', content: tag }, truncated: false }
+    }
+  }
+  await cache.peak('a', compute('a'))
+  await cache.peak('b', compute('b'))
+  await cache.peak('c', compute('c'))
+  assert.equal(cache.size(), 2, 'maxEntries bounds the map')
+  assert.equal(calls, 3)
+  // 'a' was evicted, so it is recomputed instead of served: eviction is
+  // capacity pressure, not silent corruption of a served value.
+  const refetched = await cache.peak('a', compute('a'))
+  assert.equal(refetched.body.content, 'a')
+  assert.equal(calls, 4)
+  assert.equal(cache.size(), 2)
+})
+
+test('clearing a cache drops entries and forces recomputation', async () => {
+  const { createFetchCache, createSearchCache } = await import(new URL('../lib/result-cache.js', import.meta.url).href)
+  const fetchCache = createFetchCache({ ttlMs: 60_000, maxEntries: 4 })
+  let calls = 0
+  const compute = async function () { calls += 1; return { url: 'https://a.test/', statusCode: 200, body: { kind: 'text', content: 'a' } } }
+  await fetchCache.peak('a', compute)
+  fetchCache.clear()
+  assert.equal(fetchCache.size(), 0)
+  await fetchCache.peak('a', compute)
+  assert.equal(calls, 2)
+
+  const searchCache = createSearchCache({ ttlMs: 60_000, maxEntries: 4 })
+  let searches = 0
+  const outcome = async function () { searches += 1; return { result: { sources: [{ url: 'https://s.test/', title: 's' }] }, attempts: [] } }
+  await searchCache.peak('q', outcome)
+  searchCache.clear()
+  assert.equal(searchCache.size(), 0)
+  await searchCache.peak('q', outcome)
+  assert.equal(searches, 2)
+})
 test('the cache stays LRU-bounded under a long query stream', async () => {
   const { createSearchCache } = await import(new URL('../lib/result-cache.js', import.meta.url).href)
   const cache = createSearchCache({ ttlMs: 60_000, maxEntries: 50 })

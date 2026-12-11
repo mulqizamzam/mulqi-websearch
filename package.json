@@ -56,7 +56,7 @@
   },
   "scripts": {
     "check": "for f in lib/*.js vendor/dsh-free-search/lib/*.js; do node --check \"$f\" || exit 1; done",
-    "test": "node --test",
+    "test": "node --test test/*.test.mjs",
     "verify": "npm run check && npm test"
   },
   "dsh": {
