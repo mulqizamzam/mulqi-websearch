@@ -682,3 +682,29 @@ ronde). Suite 127 → 128 tes (cache menyimpan hasil ter-cap), verify hijau.
   tidak berubah.
 - Tidak diubah: `readCappedBody` di `lib/backends.js` (SearXNG JSON) tetap
   UTF-8; JSON wajib UTF-8 (RFC 8259), sniffing di sana hanya menambah risiko.
+
+## Tiga siklus pasca-charset (2026-12-12)
+
+1. **Provenance lewat tool batch** (`9bc88c2`). `fetch_many` dan
+   `search_then_read` menyusun item dari daftar field tetap, jadi halaman
+   hasil arsip atau charset legacy terlihat identik dengan halaman UTF-8
+   segar - cara capture 2017 dikutip sebagai kondisi sekarang. Item sekarang
+   membawa `archived`, `archivedAt`, `archiveUrl`, `charset`,
+   `charsetRejected`; renderer menandai `[archive <tanggal>]`. 3 test baru.
+2. **Counter fetch di `search_stats`** (`4b917cc`). `lib/fetch-metrics.js`:
+   `archive.lookups/rescued/misses/errors/hitRate/lastRescuedAt` dan
+   `charset.legacyDecodes/sniffedDecodes/rejectedLabels/byLabel` (maks 8
+   label). Satu percobaan arsip = satu hitungan; opt-out tidak dihitung miss.
+   Tidak menyimpan URL/body/kredensial. 4 test baru.
+3. **Health engine bertahan restart** (`d522f0f`). Tanpa ini, setiap restart
+   lupa bahwa ddg diblokir 20 menit lalu dan membakar attempt pertama untuk
+   mengetahuinya lagi. `scheduler.exportHealth/importHealth` (hanya state masa
+   depan; string error tidak ikut), `lib/health-state.js` (path lewat
+   `$DSH_HOME`, tulis atomik tmp+rename, mode 0600, maks 64KB), tulisan saat
+   unload lewat `ctx.effect`. Tanpa `DSH_HOME` tidak ada tulisan sama sekali,
+   jadi load library dan test tidak menyentuh filesystem. Config:
+   `persistEngineHealth` (default true), `engineHealthStatePath`.
+   `search_stats.engineHealth` melaporkan `persisted`, `path`, `restored`.
+   5 test baru.
+
+Suite: 182 -> 194 test, 0 gagal; bench gate hijau di setiap siklus.

@@ -62,6 +62,7 @@ Measured on this blocked host: a refused engine costs **136 ms instead of 3.4 s*
 - **Bounded `search_stats`** — process-start cache counters and per-engine p50/p95 latency are available without adding state outside the process.
 - **Domain diversity** — search results are capped at two per host when the list is cut, then filled back from the original order if needed.
 - **HTML→text fetch** — HTML fetches are distilled to readable text by default; `fetchDistillHtml: false` restores raw HTML.
+- **Engine health across restarts** — cooldowns and egress blocks are saved to `$DSH_HOME/state/` when the plugin unloads and restored at load, so a restart does not rediscover a blocked engine; `persistEngineHealth: false` keeps it in memory.
 - **Charset-aware decoding** — bodies are decoded with the encoding they declare (header, then `<meta>`, then UTF-8), so a Shift_JIS or windows-1252 page arrives as text instead of replacement characters.
 - **Fetch cache** — successful 2xx fetches are cached briefly in memory; `fetchCacheTtlMs: 0` disables it.
 - **Wayback fallback** — a 404/5xx, empty body, or unreachable host is retried once against the Wayback Machine and returned with `archived: true`; `fetchArchiveFallback: false` disables it.

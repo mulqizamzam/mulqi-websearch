@@ -12,6 +12,7 @@ lib/html-distill.js      conservative HTML-to-text distillation for fetch bodies
 lib/archive.js           Wayback availability parsing and raw-capture URL rewriting
 lib/charset.js           charset precedence, <meta> sniffing, UTF-8 validity checks
 lib/fetch-metrics.js     process-local archive/charset counters for search_stats
+lib/health-state.js      atomic engine-health file for restart persistence
 bench/bench.mjs          offline performance benchmark (fixture + mock-backend)
 test/regression.test.mjs core Node built-in tests
 test/perf-cache.test.mjs cache + parser performance regressions
@@ -22,6 +23,7 @@ test/wave-c.test.mjs     fetch_many, search_many, search_then_read
 test/archive.test.mjs    Wayback fallback: pure helpers + offline replay path
 test/charset.test.mjs    header/meta precedence, legacy decoding, misdeclared UTF-8, caps
 test/fetch-metrics.test.mjs archive/charset counters and their search_stats surface
+test/health-state.test.mjs  state-path rules, atomic round trip, restart persistence
 cordis.patch.yml         bundle patch
 docs/                    this documentation
 README.md                overview and navigation
@@ -48,7 +50,7 @@ node --check lib/backends.js lib/scheduler.js lib/index.js
 node --test test/regression.test.mjs
 ```
 
-At v1.7.0 (2026-12-12) the suite reports 189 tests across 12 files (regression 65, warp 18, wave-c 16, charset 15, wave-b 14, proxy 14, perf-cache 13, archive 11, fetch-metrics 4, egress 7, foundation 7, engines 5), 0 failures, in about 11 seconds. The wall time is dominated by `test/proxy.test.mjs` (its stall-guard and cooldown fixtures); the other nine files finish in under 3 seconds combined.
+At v1.7.0 (2026-12-12) the suite reports 194 tests across 13 files (regression 65, warp 18, wave-c 16, charset 15, wave-b 14, proxy 14, perf-cache 13, archive 11, health-state 5, fetch-metrics 4, egress 7, foundation 7, engines 5), 0 failures, in about 11 seconds. The wall time is dominated by `test/proxy.test.mjs` (its stall-guard and cooldown fixtures); the other nine files finish in under 3 seconds combined.
 
 ## What the tests lock
 
@@ -66,6 +68,7 @@ At v1.7.0 (2026-12-12) the suite reports 189 tests across 12 files (regression 6
 | Wave 2 | domain diversity cap; HTML distillation guard; fetch cache 2xx-only behavior; stale-if-error without inflating fresh engine metrics |
 | Wave 3 | bounded `fetch_many`, `search_many`, and `search_then_read` workflows; shared batch budgets; renderer cards that do not dump full bodies |
 | Archive | availability-payload validation; raw-capture URL rewriting; 404 and network-error rescue; unchanged 404 when no capture exists; opt-out honored; `FETCH_*` refusal never laundered through the archive |
+| Persistence | path resolution needs a home; state round-trips atomically; expired and unknown-engine rows are dropped; a cooldown survives a second plugin load through a temporary `DSH_HOME`; nothing is written without one |
 | Observability | archive counters separate rescue from miss and error; charset counters ignore UTF-8 and stay bounded to 8 labels; `search_stats` reports both after a real fetch |
 | Charset | header charset wins; `<meta charset>` and `<meta http-equiv>` used only without a header; UTF-8 bytes override a misdeclared legacy label; unknown label falls back with `charsetRejected`; character cap still enforced on the buffered path |
 
