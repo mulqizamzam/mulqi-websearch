@@ -81,6 +81,24 @@ guard timeout, and the fetch path does not fall back to the modsearch CLI:
 that child process is not routed by `proxies`, so using it would bypass the
 configured egress silently.
 
+## Live validation (2026-12-12, this host)
+
+WARP 2026 client, `Mode: WarpProxy on port 40001`, `Status: Connected`; the
+DSH profile `web` links this checkout. Each row is a separate process, so the
+dispatcher swap never touched the running GUI.
+
+| Scenario | Result | Time |
+|---|---|---|
+| direct egress (`curl`) | `ip=158.140.182.0 warp=off` | — |
+| `proxies: ["http://127.0.0.1:40001"]` via the plugin fetch provider | `ip=104.28.204.79 warp=on` | 112 ms |
+| `warp: true` (plugin resolves + repairs the endpoint) | `ip=104.28.204.79 warp=on`, egress owner `warp`, active `http://127.0.0.1:40001` | 184 ms |
+| pool `[dead, 40001]`, call 1 | `MULQI_EGRESS_UNREACHABLE`, dead member listed in `egress.unhealthy` | 14 ms |
+| pool `[dead, 40001]`, calls 2–3 | skipped the cooling member, `ip=104.28.204.79 warp=on` | ~200 ms |
+
+Call 1 of the pool scenario is the honest cost of a refused member: one fast
+error, then the pool routes around it. No guard timeout, and no CLI fallback
+that would have egressed directly behind the operator's back.
+
 ## Tests that lock this
 
 `test/proxy.test.mjs` (all hermetic, no network): routing through a CONNECT
