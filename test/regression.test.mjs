@@ -1038,6 +1038,40 @@ test('free_search_test probes with bounded concurrency and stable order', async 
   }
 })
 
+test('free_search_test explains a zero-source answer instead of a bare ok:false', async () => {
+  const backends = await import(new URL('../lib/backends.js', import.meta.url).href)
+  const saved = backends.BACKENDS.slice()
+  const ids = ['probe-empty', 'probe-full']
+  backends.BACKENDS.length = 0
+  backends.BACKENDS.push(
+    {
+      id: ids[0], label: 'empty', group: 'bench', time: false, timeoutMs: 2_000,
+      async run() { return { sources: [], truncated: false } },
+    },
+    {
+      id: ids[1], label: 'full', group: 'bench', time: false, timeoutMs: 2_000,
+      async run() { return { sources: [{ url: 'https://example.test/' }], truncated: false } },
+    },
+  )
+  try {
+    const mod = await loadPlugin()
+    const { ctx, registered } = fakeContext()
+    mod.apply(ctx, {})
+    const probe = registered.tools.find((tool) => tool.name === 'free_search_test')
+    const value = await probe.execute({ engines: ids }, { signal: undefined })
+    const empty = value.results.find((row) => row.id === ids[0])
+    const full = value.results.find((row) => row.id === ids[1])
+    assert.equal(empty.ok, false)
+    assert.equal(empty.sources, 0)
+    assert.equal(empty.error, 'engine answered with no sources')
+    assert.equal(full.ok, true)
+    assert.equal('error' in full, false, 'a healthy engine carries no error field')
+    assert.equal(value.ok, 1)
+  } finally {
+    backends.BACKENDS.length = 0
+    backends.BACKENDS.push(...saved)
+  }
+})
 test('a mid-run abort stops free_search_test from starting more probes', async () => {
   const backends = await import(new URL('../lib/backends.js', import.meta.url).href)
   const saved = backends.BACKENDS.slice()

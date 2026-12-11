@@ -120,7 +120,7 @@ Output: `ok`, `backend`, `content?`, `sources[]`, `truncated`, `attempts[]`, and
 | `engines` | string[] | no | Subset of backend ids; default all |
 | `query` | string | no | Default `DeepSeek Harness` |
 
-Output: `query`, `ok`, `total`, `elapsedMs`, `budgetMs`, `results[]`, `health[]`, and `egress`. Up to 4 engines are probed at once; `results[]` stays in ring order. A probe is a real attempt: it feeds the same health map the scheduler reads (`ok` marks the engine healthy, a failure cools it), so `health[]` reflects both this probe and prior searches.
+Output: `query`, `ok`, `total`, `elapsedMs`, `budgetMs`, `results[]`, `health[]`, and `egress`. Up to 4 engines are probed at once; `results[]` stays in ring order. A probe is a real attempt: it feeds the same health map the scheduler reads (`ok` marks the engine healthy, a failure cools it), so `health[]` reflects both this probe and prior searches. A probe that answers with zero sources reports `ok: false` plus `error: "engine answered with no sources"` — a valid empty answer, not a failure, and never a silent `ok: false`.
 
 ### `platform_search`
 
