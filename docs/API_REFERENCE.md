@@ -67,10 +67,15 @@ Returns `WebSearchResult`:
   statusCode: number
   body: { kind: 'html' | 'text'; content: string }
   truncated: boolean
+  archived?: boolean   // served from the Wayback Machine
+  archivedAt?: string  // capture time, e.g. "2024-01-02T03:04:05Z"
+  archiveUrl?: string  // the replayed capture that produced the body
 }
 ```
 
 A non-2xx HTTP response is still a result; the status code is part of the resource state. Only `http:` and `https:` are allowed. Both HTTP fetch and modsearch fallback run inside the same 100000ms abortable deadline.
+
+When the direct request fails - non-2xx status, empty body, or a network error - the provider asks the Wayback Machine for a capture before giving up. A successful replay is returned with `archived: true`, `archivedAt`, and `archiveUrl`, and `url` stays the URL that was requested. If no capture exists, the direct response or the original error is returned unchanged. `fetchArchiveFallback: false` disables the attempt.
 
 When `fetchDistillHtml` is enabled and the response is HTML, the provider may return `body.kind: "text"` with `distilled: true`. If the distilled text is too thin compared with the raw document, the provider keeps the raw HTML and sets `distillSkipped: true`. Successful 2xx fetches can be served from the bounded in-memory fetch cache; non-2xx results are never cached.
 

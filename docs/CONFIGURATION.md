@@ -26,6 +26,8 @@ The `ctx.web` seam itself has only two config keys:
 | `fetchTimeoutMs` | number | 100000 | Fetch deadline; clamped to <= 115000 |
 | `fetchDistillHtml` | boolean | `true` | Distill HTML fetch bodies into text; `false` keeps raw HTML |
 | `fetchCacheTtlMs` | number | 300000 | In-memory TTL for successful 2xx fetches; `0` disables, values clamp to <= 3600000 |
+| `fetchArchiveFallback` | boolean | `true` | Rescue a failed fetch (non-2xx, empty body, network error) from the Wayback Machine; never applied to a `FETCH_*` policy refusal |
+| `fetchArchiveEndpoint` | string | `https://archive.org/wayback/available` | Availability-API endpoint; override it for a self-hosted archive proxy (the suite points it at a local server) |
 | `searchCacheTtlMs` | number | 60000 | In-memory TTL for successful search outcomes; `0` disables the cache, values clamp to <= 600000 |
 | `blockedCooldownBaseMs` | number | 1800000 | Quarantine for an engine that refused the egress (anti-bot/403/429); doubles per consecutive refusal |
 | `blockedCooldownMaxMs` | number | 21600000 | Quarantine ceiling for refused engines |
@@ -320,3 +322,5 @@ Wave 2 adds two configuration keys:
 - `fetchCacheTtlMs` controls the bounded in-memory cache for successful 2xx fetch results.
 
 Stale-if-error uses a fixed one-hour stale window when the normal search cache is enabled; it is not separately configurable.
+
+The archive fallback adds two keys. `fetchArchiveFallback` (default `true`) makes a failed fetch ask the Wayback Machine for a capture: a non-2xx status, an empty body, or a network error triggers one lookup plus one replay fetch, each bounded by 5000ms. A `FETCH_*` policy refusal is never retried against the archive, because a blocked host must stay blocked, and neither is an egress-proxy failure. `fetchArchiveEndpoint` overrides the availability-API URL; it exists so a test or a self-hosted archive proxy can answer locally. The replay request goes through the same policy and egress pipeline as every other HTTP fetch, and asks for the raw capture (`id_`) so the archive's own banner is not distilled into the page. Dimension caveat: the fallback costs one round trip on pages that are already dead, so an operator with a metered egress link can turn it off.

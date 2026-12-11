@@ -630,3 +630,30 @@ Dievaluasi lalu DITOLAK karena tidak terbukti:
 Batasan: angka CPU sintetis (mock backend, tanpa jaringan), bukan latensi
 wall-clock end-to-end; host pengukuran bervariasi (baseline 1,5–2,4 s per
 ronde). Suite 127 → 128 tes (cache menyimpan hasil ter-cap), verify hijau.
+
+## Wayback fallback + uji ekstraksi (2026-12-12)
+
+- Sebelum menambah dependensi, diukur dulu: 14 URL nyata, `distillHtml` vs
+  `@mozilla/readability` + `linkedom` (dipasang di `/tmp`, tidak masuk repo).
+  Hasil: distill rata-rata 21.860 char vs readability 18.529 char, noise-line
+  2,5% vs 9,0%, waktu 0-6 ms vs 6-182 ms. Readability menyertakan CSS inline
+  di MDN (20.242 char, isinya `al-align:middle}.button{...}`), jadi angka
+  besarnya bukan konten. Gate "teks berguna naik >=20%" GAGAL, dependensi
+  tidak ditambahkan; `lib/html-distill.js` tetap dipakai.
+- `lib/archive.js`: `archiveLookupUrl`, `pickArchivedSnapshot`,
+  `archiveRawUrl` (modifier `id_` mengambil capture mentah, bukan halaman
+  replay ber-banner), `formatArchiveTimestamp` (tolak tanggal mustahil).
+- `retrievePage`: non-2xx, body kosong, atau error jaringan memicu satu lookup
+  + satu replay, masing-masing dibatasi 5000 ms. `FETCH_*` dan kegagalan proxy
+  egress TIDAK pernah dicuci lewat arsip (host terblokir tetap terblokir).
+  Tanpa capture, respons 404 asli dikembalikan apa adanya (perilaku lama).
+- Config baru: `fetchArchiveFallback` (default true) dan
+  `fetchArchiveEndpoint` (seam test/self-hosted archive proxy).
+- Suite 159 -> 168 (9 test archive), 0 gagal. Test non-2xx lama diberi
+  `fetchArchiveFallback: false` agar tetap offline dan deterministik.
+- Validasi live (12 Des 2026, WARP off, endpoint archive.org asli):
+  `google.com/reader/about/` (404) -> `archived: true`, 200, 955 char,
+  `archivedAt` 2021-05-03T14:00:21Z, 5,4 s; `blog.twitter.com/2015/
+  introducing-twitter-polls` (403) -> 3927 char, 4,5 s. URL mati tanpa
+  capture (`w3.org/TR/this-page-does-not-exist-9f2b`) -> 404 asli,
+  `archived: false`, +1,2 s untuk lookup.

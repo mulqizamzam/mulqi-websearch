@@ -13,7 +13,7 @@ test('fetch_many succeeds for multiple local URLs', async () => {
   try {
     const mod = await loadPlugin()
     const { ctx, registered } = fakeContext()
-    mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, searchCacheTtlMs: 0, fetchCacheTtlMs: 0 })
+    mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, searchCacheTtlMs: 0, fetchCacheTtlMs: 0, fetchArchiveFallback: false })
     const fetchMany = registered.tools.find((tool) => tool.name === 'fetch_many')
     const value = await fetchMany.execute({ urls: ['http://127.0.0.1:' + port + '/a', 'http://127.0.0.1:' + port + '/b'] }, { signal: undefined })
     assert.equal(value.ok, true)
@@ -36,7 +36,7 @@ test('fetch_many marks non-2xx responses as failed items', async () => {
   try {
     const mod = await loadPlugin()
     const { ctx, registered } = fakeContext()
-    mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, searchCacheTtlMs: 0, fetchCacheTtlMs: 0 })
+    mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, searchCacheTtlMs: 0, fetchCacheTtlMs: 0, fetchArchiveFallback: false })
     const fetchMany = registered.tools.find((tool) => tool.name === 'fetch_many')
     const base = 'http://127.0.0.1:' + port
     const value = await fetchMany.execute({ urls: [base + '/good', base + '/missing', base + '/bad'] }, { signal: undefined })
@@ -62,7 +62,7 @@ test('fetch_many dedupes tracking-param duplicates before fetching', async () =>
   try {
     const mod = await loadPlugin()
     const { ctx, registered } = fakeContext()
-    mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, searchCacheTtlMs: 0, fetchCacheTtlMs: 0 })
+    mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, searchCacheTtlMs: 0, fetchCacheTtlMs: 0, fetchArchiveFallback: false })
     const fetchMany = registered.tools.find((tool) => tool.name === 'fetch_many')
     const base = 'http://127.0.0.1:' + port + '/page'
     const value = await fetchMany.execute({ urls: [base + '?utm_source=one', base + '?utm_medium=two'] }, { signal: undefined })
@@ -89,7 +89,7 @@ test('fetch_many respects its concurrency cap', async () => {
   try {
     const mod = await loadPlugin()
     const { ctx, registered } = fakeContext()
-    mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, searchCacheTtlMs: 0, fetchCacheTtlMs: 0 })
+    mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, searchCacheTtlMs: 0, fetchCacheTtlMs: 0, fetchArchiveFallback: false })
     const fetchMany = registered.tools.find((tool) => tool.name === 'fetch_many')
     const urls = Array.from({ length: 6 }, (_, index) => 'http://127.0.0.1:' + port + '/d' + index)
     const value = await fetchMany.execute({ urls, concurrency: 3 }, { signal: undefined })
@@ -109,7 +109,7 @@ test('fetch_many continues after a partial failure', async () => {
   try {
     const mod = await loadPlugin()
     const { ctx, registered } = fakeContext()
-    mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, searchCacheTtlMs: 0, fetchCacheTtlMs: 0 })
+    mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, searchCacheTtlMs: 0, fetchCacheTtlMs: 0, fetchArchiveFallback: false })
     const fetchMany = registered.tools.find((tool) => tool.name === 'fetch_many')
     const base = 'http://127.0.0.1:' + port
     const value = await fetchMany.execute({ urls: [base + '/one', base + '/bad', base + '/two'] }, { signal: undefined })
@@ -260,7 +260,7 @@ test('search_then_read reads the top result pages and returns excerpts', async (
   try {
     const mod = await loadPlugin()
     const { ctx, registered } = fakeContext()
-    mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, searchCacheTtlMs: 0, fetchCacheTtlMs: 0 })
+    mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, searchCacheTtlMs: 0, fetchCacheTtlMs: 0, fetchArchiveFallback: false })
     const research = registered.tools.find((tool) => tool.name === 'search_then_read')
     const value = await research.execute({ query: 'test', maxPages: 2 }, { signal: undefined })
     assert.equal(value.ok, true)
@@ -288,7 +288,7 @@ test('search_then_read truncates page excerpts', async () => {
   try {
     const mod = await loadPlugin()
     const { ctx, registered } = fakeContext()
-    mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, searchCacheTtlMs: 0, fetchCacheTtlMs: 0 })
+    mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, searchCacheTtlMs: 0, fetchCacheTtlMs: 0, fetchArchiveFallback: false })
     const research = registered.tools.find((tool) => tool.name === 'search_then_read')
     const value = await research.execute({ query: 'test' }, { signal: undefined })
     assert.equal(value.pages[0].excerpt.length, 800)
@@ -319,7 +319,7 @@ test('search_then_read continues when one page fails', async () => {
   try {
     const mod = await loadPlugin()
     const { ctx, registered } = fakeContext()
-    mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, searchCacheTtlMs: 0, fetchCacheTtlMs: 0 })
+    mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, searchCacheTtlMs: 0, fetchCacheTtlMs: 0, fetchArchiveFallback: false })
     const research = registered.tools.find((tool) => tool.name === 'search_then_read')
     const value = await research.execute({ query: 'test', maxPages: 2 }, { signal: undefined })
     assert.equal(value.pageSucceeded, 1)

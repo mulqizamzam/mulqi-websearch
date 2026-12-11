@@ -63,6 +63,7 @@ Measured on this blocked host: a refused engine costs **136 ms instead of 3.4 s*
 - **Domain diversity** — search results are capped at two per host when the list is cut, then filled back from the original order if needed.
 - **HTML→text fetch** — HTML fetches are distilled to readable text by default; `fetchDistillHtml: false` restores raw HTML.
 - **Fetch cache** — successful 2xx fetches are cached briefly in memory; `fetchCacheTtlMs: 0` disables it.
+- **Wayback fallback** — a 404/5xx, empty body, or unreachable host is retried once against the Wayback Machine and returned with `archived: true`; `fetchArchiveFallback: false` disables it.
 - **Stale-if-error** — when every search backend fails, the last successful cached answer can be returned, always flagged `stale: true` with `staleAgeMs`.
 - **Agent workflow batches** — `fetch_many`, `search_many`, and `search_then_read` reduce repeated tool round-trips while staying bounded by shared wall budgets and the existing cache/distillation pipeline.
 

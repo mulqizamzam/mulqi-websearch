@@ -139,7 +139,7 @@ test('fetch cache serves repeated canonical URLs from memory', async () => {
   try {
     const mod = await loadPlugin()
     const { ctx, registered } = fakeContext()
-    mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, searchCacheTtlMs: 0, fetchCacheTtlMs: 60_000 })
+    mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, searchCacheTtlMs: 0, fetchCacheTtlMs: 60_000, fetchArchiveFallback: false })
     const fetchProvider = registered.fetch[0]
     const baseUrl = 'http://127.0.0.1:' + port + '/page'
     await fetchProvider.fetch({ url: baseUrl + '?utm_source=one' }, undefined)
@@ -166,7 +166,7 @@ test('fetch cache does not store non-2xx results', async () => {
   try {
     const mod = await loadPlugin()
     const { ctx, registered } = fakeContext()
-    mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, searchCacheTtlMs: 0, fetchCacheTtlMs: 60_000 })
+    mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, searchCacheTtlMs: 0, fetchCacheTtlMs: 60_000, fetchArchiveFallback: false })
     const fetchProvider = registered.fetch[0]
     const url = 'http://127.0.0.1:' + port + '/missing'
     const first = await fetchProvider.fetch({ url }, undefined)
@@ -192,7 +192,7 @@ test('fetch cache is bypassed when the caller signal is already aborted', async 
   try {
     const mod = await loadPlugin()
     const { ctx, registered } = fakeContext()
-    mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, searchCacheTtlMs: 0, fetchCacheTtlMs: 60_000 })
+    mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, searchCacheTtlMs: 0, fetchCacheTtlMs: 60_000, fetchArchiveFallback: false })
     const fetchProvider = registered.fetch[0]
     const controller = new AbortController()
     controller.abort()
