@@ -392,7 +392,8 @@ routable, dampak nol).
 - Batasan terdokumentasi: child CLI modsearch TIDAK di-rute (proses
   terpisah; pakai HTTP(S)_PROXY env-nya sendiri); swap dispatcher
   process-wide selama plugin hidup (Node global fetch tak punya slot
-  dispatcher per-panggilan).
+  dispatcher per-panggilan). Konsekuensinya: egress plugin LAIN di proses
+  yang sama juga ikut lewat tunnel selama plugin ini hidup.
 - Kasus nyata: IP datacenter host ini memblokir scraper (ddg/bing/searxng
   = anti-bot deterministik, m2630). Cloudflare WARP `warp-proxy` di
   127.0.0.1:40000 = kandidat proxy; resep lengkap di
@@ -402,6 +403,26 @@ routable, dampak nol).
   `CONNECT <target>` di fixture.
 - Suite 111 → 115 test (4 proxy: routing, no-proxy invariance, validasi,
   restore-on-dispose), 0 gagal. Bench gate pass.
+- **Loopback tidak pernah di-proxy (2026-12-12).** `dispatch()` memeriksa
+  host request; `127.0.0.0/8`, `::1`, `localhost`, `0.0.0.0` selalu lewat
+  dispatcher sebelumnya (atau `Agent` privat bila dispatcher sebelumnya
+  adalah proxy ini sendiri, supaya aktivasi ganda tak rekursi). Alasan:
+  swap bersifat process-wide, jadi gateway model DSH (`127.0.0.1:20127`)
+  ikut masuk tunnel; saat tunnel berhenti menjawab, SEMUA request model
+  gagal `Connection error.` ~1 ms tanpa satu pun log di gateway, dan hanya
+  restart proses yang memulihkan. Bukti + tabel diferensial:
+  `docs/EGRESS.md`.
+- Setiap swap menulis satu baris ke `$DSH_HOME/logs/mulqi-egress.log`
+  (default `~/.dsh/logs/`, rotasi 1 MiB): `swap-in`/`swap-out` + daftar
+  proxy. Kegagalan provider yang didahului `swap-in` tanpa `swap-out` =
+  insiden egress, bukan outage provider. Logging best-effort: home
+  read-only tidak boleh menggagalkan wiring.
+- Aktivasi ulang tidak lagi menangkap dispatcher sendiri sebagai
+  "previous" (restore setelah dispose dulu bisa memasang ulang pool yang
+  sudah ditutup); restore hanya berjalan bila dispatcher global masih
+  milik proxy ini. Test: routing lewat tunnel ke alamat publik TEST-NET-1
+  (192.0.2.10 — hanya tunnel yang bisa mengantar body), bypass loopback,
+  aktivasi ganda, jejak log. Suite 128 → 131 test, 0 gagal.
 
 ### Peringatan operasional (2026-12-03)
 

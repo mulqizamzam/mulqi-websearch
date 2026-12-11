@@ -138,6 +138,32 @@ Two fixes:
    - `status` may flip to `Disconnected / Manual Disconnection` on a WSL
      network flap: re-run `connect` and re-verify the egress IP.
 
+## Model requests fail with `Connection error.` right after a search
+
+A process-wide egress dispatcher (`proxies` or `warp: true`) is in force, and
+the tunnel under it stopped answering. DSH's model gateway is loopback, and
+before 2026-12-12 loopback was tunneled too: every model call then failed in
+~1 ms with `Connection error.` / `TRANSPORT`, usage `0/0`, and **no line in the
+gateway log** — the request never left the process. Only a restart cleared it.
+
+Check the swap trail first:
+
+```bash
+tail -5 ~/.dsh/logs/mulqi-egress.log   # $DSH_HOME/logs when DSH_HOME is set
+```
+
+A `swap-in` with no later `swap-out` pins the incident on egress, not on the
+provider. Loopback traffic now always bypasses the proxy, so a healthy plugin
+can no longer break the control plane; other non-loopback egress in the same
+process is still tunneled while the plugin is loaded.
+
+```bash
+curl -s -x http://127.0.0.1:40001 https://api.ipify.org  # evidence the tunnel itself is alive
+```
+
+If the tunnel hangs, set `warp: false` / `proxies: []` and reload the plugin:
+the TTL probe restores the direct dispatcher, and `warpGuardMs` (default
+10000) bounds the next request instead of waiting for the fetch timeout.
 ## SearXNG always fails
 
 Public instances frequently return `403`, `429`, or anti-bot HTML. The walker marks those instances dead for 600000ms and tries live ones first. Point `searxngInstances` at an instance you control with the JSON API enabled. A `200 text/html` response means JSON is disabled on that instance; zero JSON results is a valid answer, not a refusal.

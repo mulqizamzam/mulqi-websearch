@@ -4,17 +4,34 @@
  * no proxies the global dispatcher is untouched and traffic goes direct.
  */
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
 import test from 'node:test'
 import { fakeContext, loadPlugin, startServer, closeServer } from './helpers.mjs'
+import { isLoopbackHostname } from '../lib/proxy.js'
+
+// The egress log lives under $DSH_HOME/logs; keep test runs out of the real
+// home directory and assert against this sandbox instead.
+const DSH_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'mulqi-egress-'))
+process.env.DSH_HOME = DSH_HOME
+test.after(function () {
+  fs.rmSync(DSH_HOME, { recursive: true, force: true })
+})
 
 /**
  * A minimal CONNECT-tunnel proxy that records every target it was asked to
  * reach. undici's ProxyAgent tunnels even plain-HTTP targets with
- * CONNECT, so the fixture tunnels to the real upstream: the plugin sees
- * the upstream's own body, and the routing proof is the log entry.
+ * CONNECT, so the fixture always tunnels to the local upstream: the plugin
+ * sees the upstream's own body, and the routing proof is the log entry.
+ *
+ * `target` (host:port) is what the proxy actually connects to. It is
+ * independent of the CONNECT target so a test can ask for an unroutable
+ * public address (192.0.2.0/24, TEST-NET-1): a body can only arrive through
+ * the tunnel, which makes "the proxy was used" a fact and not a log detail.
  */
-function startProxy() {
+function startProxy(target) {
   const log = []
   const server = net.createServer((client) => {
     let head = ''
@@ -29,20 +46,16 @@ function startProxy() {
       head = ''
       const first = requestHead.split('\r\n')[0]
       const verb = first.split(' ')[0].toUpperCase()
-      const target = first.split(' ')[1]
-      let dest
+      const asked = first.split(' ')[1]
       let forwardText = null
-      if (verb === 'CONNECT') {
-        dest = target
-      } else {
+      if (verb !== 'CONNECT') {
         // Absolute-URI request: rewrite to origin form for the upstream.
         // Test requests carry no body, so the head is the whole request.
-        const origin = new URL(target)
-        dest = origin.host
-        forwardText = requestHead.replace(target, origin.pathname + origin.search)
+        const origin = new URL(asked)
+        forwardText = requestHead.replace(asked, origin.pathname + origin.search)
       }
-      log.push(verb + ' ' + target)
-      const [host, port] = dest.split(':')
+      log.push(verb + ' ' + asked)
+      const [host, port] = target.split(':')
       upstream = net.connect(Number(port), host, () => {
         if (verb === 'CONNECT') client.write('HTTP/1.1 200 Connection Established\r\n\r\n')
         piping = true
@@ -82,7 +95,39 @@ test('config.proxies routes the fetch provider through the proxy', async () => {
       response.setHeader('content-type', 'text/plain')
       response.end('UPSTREAM-BODY')
     })
-    const proxy = await startProxy()
+    const proxy = await startProxy('127.0.0.1:' + upstream.port)
+    const mod = await loadPlugin()
+    const { ctx, registered } = fakeContext()
+    mod.apply(ctx, {
+      proxies: ['http://127.0.0.1:' + proxy.port],
+      networkPolicy: { allowPrivateHosts: true },
+      searchCacheTtlMs: 0, fetchCacheTtlMs: 0,
+    })
+    try {
+      // 192.0.2.0/24 is TEST-NET-1: a public literal that nothing routes.
+      // Only the tunnel can deliver the body, so a 200 proves the proxy path.
+      const result = await registered.fetch[0].fetch({ url: 'http://192.0.2.10:' + upstream.port + '/' }, undefined)
+      assert.equal(result.statusCode, 200)
+      assert.equal(result.body.content, 'UPSTREAM-BODY', 'the tunnel must reach the upstream itself')
+      assert.deepEqual(proxy.log, ['CONNECT 192.0.2.10:' + upstream.port], 'the request must travel through the proxy')
+    } finally {
+      for (const cleanup of registered.cleansups) cleanup()
+      await stopProxy(proxy)
+      await closeServer(upstream.server)
+    }
+  })
+})
+
+test('loopback traffic bypasses the proxy even while it is installed', async () => {
+  // A process-wide proxy dispatcher must never tunnel DSH's own control
+  // plane: a stalled tunnel under 127.0.0.1 turns every local call into an
+  // instant connection error while the target itself is healthy.
+  await withRestoredDispatcher(async function () {
+    const upstream = await startServer((request, response) => {
+      response.setHeader('content-type', 'text/plain')
+      response.end('LOOPBACK-BODY')
+    })
+    const proxy = await startProxy('127.0.0.1:' + upstream.port)
     const mod = await loadPlugin()
     const { ctx, registered } = fakeContext()
     mod.apply(ctx, {
@@ -93,8 +138,8 @@ test('config.proxies routes the fetch provider through the proxy', async () => {
     try {
       const result = await registered.fetch[0].fetch({ url: 'http://127.0.0.1:' + upstream.port + '/' }, undefined)
       assert.equal(result.statusCode, 200)
-      assert.equal(result.body.content, 'UPSTREAM-BODY', 'the tunnel must reach the upstream itself')
-      assert.deepEqual(proxy.log, ['CONNECT 127.0.0.1:' + upstream.port], 'the request must travel through the proxy')
+      assert.equal(result.body.content, 'LOOPBACK-BODY')
+      assert.deepEqual(proxy.log, [], 'loopback must never be handed to an egress proxy')
     } finally {
       for (const cleanup of registered.cleansups) cleanup()
       await stopProxy(proxy)
@@ -152,4 +197,46 @@ test('the proxy dispatcher is restored after disposal', async () => {
     for (const cleanup of registered.cleansups) cleanup()
     assert.equal(undici.getGlobalDispatcher(), defaultDispatcher, 'disposal must restore the default dispatcher')
   })
+})
+
+test('repeated activation cannot leave a disposed proxy installed', async () => {
+  // A config reload can activate twice; if the second activate captured this
+  // dispatcher as "previous", the restores would re-install closed pools and
+  // break every later request.
+  const undici = await import('undici')
+  const defaultDispatcher = undici.getGlobalDispatcher()
+  const { createProxyDispatcher } = await import('../lib/proxy.js')
+  await withRestoredDispatcher(async function () {
+    const wiring = createProxyDispatcher(['http://127.0.0.1:65535'])
+    const first = wiring.activate()
+    const second = wiring.activate()
+    first()
+    second()
+    assert.equal(undici.getGlobalDispatcher(), defaultDispatcher, 'restores must land on the original dispatcher')
+    wiring.dispose()
+  })
+})
+
+test('a dispatcher swap is recorded in the egress log', async () => {
+  await withRestoredDispatcher(async function () {
+    const mod = await loadPlugin()
+    const { ctx, registered } = fakeContext()
+    mod.apply(ctx, { proxies: ['http://127.0.0.1:65535'] })
+    for (const cleanup of registered.cleansups) cleanup()
+    const logPath = path.join(DSH_HOME, 'logs', 'mulqi-egress.log')
+    assert.ok(fs.existsSync(logPath), 'the swap must leave a diagnostic trail')
+    const lines = fs.readFileSync(logPath, 'utf8').trim().split('\n')
+    assert.match(lines.at(-1), /swap-out/, 'the restore is the newest entry')
+    assert.ok(lines.some((line) => /swap-in[\s\S]*65535/.test(line)), 'the swap-in names the proxy it installs')
+  })
+})
+
+test('loopback detection covers every host form undici hands over', () => {
+  for (const host of ['127.0.0.1', '127.9.9.9', 'localhost', 'api.localhost', '0.0.0.0', '::1', '[::1]',
+    '0:0:0:0:0:0:0:1', '::ffff:127.0.0.1', '::ffff:7f00:1', '[::ffff:7f00:1]']) {
+    assert.equal(isLoopbackHostname(host), true, host + ' is loopback')
+  }
+  for (const host of ['', 'example.com', '10.0.0.1', '192.0.2.10', '::', '2001:db8::1', 'not.localhost.example']) {
+    assert.equal(isLoopbackHostname(host), false, JSON.stringify(host) + ' is not loopback')
+  }
 })

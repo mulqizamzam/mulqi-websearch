@@ -91,15 +91,16 @@ parser's output differs.
 | [Configuration](docs/CONFIGURATION.md) | Every config key, default, key resolution, clamping, dotenv sources |
 | [Development Guide](docs/DEVELOPMENT.md) | Layout, scripts, test suite, local dev loop, release checklist |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Symptom-based diagnosis with exact error strings and checks |
+| [Egress](docs/EGRESS.md) | Proxy/WARP dispatcher swap: loopback bypass, egress log, incident evidence, limits |
 
 Internal working notes remain in [NOTES.md](NOTES.md).
 
 ## Verification status
 
-At v1.4.0, `npm run verify` passes 64 tests, 0 failures, in about 1.9 seconds. Live probes on this host (v1.2.2): Exa MCP search returned 3 sources in 604ms; `example.com` fetch returned status 200 with a 500-character capped body and `truncated: true`; a 100000-character search summary and a 100000-character X summary were both capped to 500 characters with `truncated: true`. Run your own checks after installation — see [Quick Start](docs/QUICKSTART.md).
+At v1.7.0 (2026-12-12), `npm run verify` passes 132 tests, 0 failures, in about 2.3 seconds. Live probes on this host (v1.2.2): Exa MCP search returned 3 sources in 604ms; `example.com` fetch returned status 200 with a 500-character capped body and `truncated: true`; a 100000-character search summary and a 100000-character X summary were both capped to 500 characters with `truncated: true`. Run your own checks after installation — see [Quick Start](docs/QUICKSTART.md).
 
 ## Repository
 
-- Source: `/home/administrator/workspace/mulqi-websearch` (workspace copy; not a git checkout)
+- Source: `/home/administrator/workspace/mulqi-websearch` (git checkout; local commits are not pushed automatically)
 - Upstream: `https://github.com/mulqizamzam/mulqi-websearch`
 - Issues: `https://github.com/mulqizamzam/mulqi-websearch/issues`
