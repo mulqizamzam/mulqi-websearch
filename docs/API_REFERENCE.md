@@ -189,7 +189,7 @@ Metrics are process-local and bounded: rolling latency samples are capped at 200
 | `urls` | string[] | yes | 1–10 http(s) URLs |
 | `concurrency` | number | no | Default 3, max 5 |
 
-Output: `ok`, `total`, `succeeded`, `failed`, and `results[]` with `inputUrl`, `url`, `ok`, optional `statusCode`, optional `body`, optional `truncated`, optional `distilled` / `distillSkipped`, and optional `error`. Item `ok` is true only for 2xx responses. Duplicate canonical URLs are fetched once.
+Output: `ok`, `total`, `succeeded`, `failed`, and `results[]` with `inputUrl`, `url`, `ok`, optional `statusCode`, optional `body`, optional `truncated`, optional `distilled` / `distillSkipped`, optional `archived` / `archivedAt` / `archiveUrl`, optional `charset` / `charsetRejected`, and optional `error`. Item `ok` is true only for 2xx responses (an archived replay that returns 2xx counts as success, with `archived: true`). Duplicate canonical URLs are fetched once.
 
 ### `search_many`
 
@@ -212,7 +212,7 @@ Output: `ok`, `total`, `succeeded`, `failed`, `results[]`, and `combinedSources[
 | `timeRange` | string | no | Optional time window |
 | `engine` | string | no | Optional backend preference |
 
-Output: `ok`, `query`, optional `backend`, optional `content`, optional `sources`, optional `truncated`, optional `stale` / `staleAgeMs`, `pages[]`, `pageTotal`, `pageSucceeded`, and `pageFailed`. Each page carries a bounded `excerpt` of at most 800 characters.
+Output: `ok`, `query`, optional `backend`, optional `content`, optional `sources`, optional `truncated`, optional `stale` / `staleAgeMs`, `pages[]`, `pageTotal`, `pageSucceeded`, and `pageFailed`. Each page carries a bounded `excerpt` of at most 800 characters, plus the same `archived` / `archivedAt` / `archiveUrl` and `charset` / `charsetRejected` provenance fields as `fetch_many`.
 
 ## Error codes
 

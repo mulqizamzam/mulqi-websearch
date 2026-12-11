@@ -174,3 +174,26 @@ test('sniffHtmlCharset ignores absent or undecodable labels', async () => {
   assert.equal(sniffHtmlCharset(encode('<meta charset=utf-8>')), 'utf-8')
   assert.equal(sniffHtmlCharset(Buffer.from([])), '')
 })
+
+test('fetch_many reports the charset it decoded with', async () => {
+  const body = Buffer.concat([
+    Buffer.from('<html><body><p>'),
+    Buffer.from([0x93, 0x41, 0x94]),
+    Buffer.from('</p></body></html>'),
+  ])
+  const { server, port } = await startServer((request, response) => {
+    response.setHeader('content-type', 'text/html; charset=windows-1252')
+    response.end(Buffer.from(body))
+  })
+  try {
+    const mod = await loadPlugin()
+    const { ctx, registered } = fakeContext()
+    mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, searchCacheTtlMs: 0, fetchCacheTtlMs: 0, fetchArchiveFallback: false })
+    const fetchMany = registered.tools.find((tool) => tool.name === 'fetch_many')
+    const value = await fetchMany.execute({ urls: ['http://127.0.0.1:' + port + '/'] }, { signal: undefined })
+    assert.equal(value.results[0].charset, 'windows-1252')
+    assert.ok(value.results[0].body.content.includes('\u201cA\u201d'))
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+  }
+})

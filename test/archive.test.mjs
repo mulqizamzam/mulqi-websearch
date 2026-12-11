@@ -46,6 +46,11 @@ async function withArchiveServer(payload, handler) {
       response.end(ARTICLE)
       return
     }
+    if (path.startsWith('/good')) {
+      response.setHeader('content-type', 'text/plain')
+      response.end('live page')
+      return
+    }
     if (path.startsWith('/dead')) {
       state.dead += 1
       response.statusCode = 404
@@ -206,5 +211,57 @@ test('a host-policy refusal is never laundered through the archive', async () =>
       (error) => typeof error.code === 'string' && error.code.startsWith('FETCH_'),
     )
     assert.equal(state.lookups, 0)
+  })
+})
+test('fetch_many keeps the archive provenance on the item', async () => {
+  await withArchiveServer(capturePayload, async ({ port, base }) => {
+    const mod = await loadPlugin()
+    const { ctx, registered } = fakeContext()
+    mod.apply(ctx, {
+      networkPolicy: { allowPrivateHosts: true },
+      searchCacheTtlMs: 0,
+      fetchCacheTtlMs: 0,
+      fetchArchiveEndpoint: base + '/available',
+    })
+    const fetchMany = registered.tools.find((tool) => tool.name === 'fetch_many')
+    const origin = 'http://127.0.0.1:' + port
+    const value = await fetchMany.execute({ urls: [origin + '/dead', origin + '/good'] }, { signal: undefined })
+    assert.equal(value.succeeded, 2)
+    assert.equal(value.results[0].archived, true)
+    assert.equal(value.results[0].archivedAt, '2024-01-02T03:04:05Z')
+    assert.match(value.results[0].archiveUrl, /id_/)
+    assert.ok(value.results[0].body.content.includes('Archived article body'))
+    assert.equal(value.results[1].archived, undefined)
+  })
+})
+
+test('search_then_read marks a page that came from the archive', async () => {
+  await withArchiveServer(capturePayload, async ({ port, base }) => {
+    const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
+    const original = RoundRobinScheduler.prototype.search
+    RoundRobinScheduler.prototype.search = async function () {
+      return {
+        result: { sources: [{ url: 'http://127.0.0.1:' + port + '/dead/page' }], truncated: false },
+        backend: 'mock',
+        attempts: [],
+      }
+    }
+    try {
+      const mod = await loadPlugin()
+      const { ctx, registered } = fakeContext()
+      mod.apply(ctx, {
+        networkPolicy: { allowPrivateHosts: true },
+        searchCacheTtlMs: 0,
+        fetchCacheTtlMs: 0,
+        fetchArchiveEndpoint: base + '/available',
+      })
+      const research = registered.tools.find((tool) => tool.name === 'search_then_read')
+      const value = await research.execute({ query: 'archived', maxPages: 1 }, { signal: undefined })
+      assert.equal(value.pageSucceeded, 1)
+      assert.equal(value.pages[0].archived, true)
+      assert.ok(value.pages[0].excerpt.includes('Archived article body'))
+    } finally {
+      RoundRobinScheduler.prototype.search = original
+    }
   })
 })
