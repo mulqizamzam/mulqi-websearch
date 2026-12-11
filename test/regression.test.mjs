@@ -695,6 +695,42 @@ test('a budget-limited timeout does not put a healthy engine into cooldown', asy
   assert.equal(rows.find((row) => row.id === 'slow-a').coolingMs, 0, 'zero results must not cool either')
 })
 
+test('a ring that only ran out of budget reports budget exhaustion, not engine failure', async () => {
+  // Two hung engines under a tiny budget: whichever engine the remaining
+  // milliseconds fall on, the caller must see one deterministic answer.
+  const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
+  const hung = (id) => ({
+    id, label: id, group: 'test', time: false, timeoutMs: 5_000,
+    run: () => new Promise(function () {}),
+  })
+  const scheduler = new RoundRobinScheduler([hung('a'), hung('b')], { maxAttempts: 2, searchBudgetMs: 60 })
+  await assert.rejects(
+    () => scheduler.search({ query: 'q' }, {}, {}),
+    (error) => error.code === 'MULQI_BUDGET_EXHAUSTED' && /budget of 60ms exhausted/.test(error.message),
+  )
+})
+
+test('a budget-capped attempt stays an engine failure when another engine really failed', async () => {
+  const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
+  const scheduler = new RoundRobinScheduler(
+    [
+      { id: 'instant-fail', label: 'instant-fail', group: 'test', time: false, timeoutMs: 5_000, run: async function () { throw new Error('boom') } },
+      { id: 'hung', label: 'hung', group: 'test', time: false, timeoutMs: 5_000, run: () => new Promise(function () {}) },
+    ],
+    { maxAttempts: 2, searchBudgetMs: 200 },
+  )
+  await assert.rejects(
+    () => scheduler.search({ query: 'q' }, {}, {}),
+    (error) => {
+      assert.equal(error.code, 'MULQI_ALL_BACKENDS_FAILED')
+      assert.equal(error.attempts.length, 2)
+      assert.equal(error.attempts[0].timedOut, false, 'an engine error is not a timeout')
+      assert.equal(error.attempts[1].budgetLimited, true, 'the second attempt was capped by the budget')
+      assert.equal(error.attempts[1].timedOut, true)
+      return true
+    },
+  )
+})
 test('an engine reporting its own timeout still enters cooldown', async () => {
   const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
   const engine = {
@@ -1067,6 +1103,34 @@ test('free_search_test explains a zero-source answer instead of a bare ok:false'
     assert.equal(full.ok, true)
     assert.equal('error' in full, false, 'a healthy engine carries no error field')
     assert.equal(value.ok, 1)
+  } finally {
+    backends.BACKENDS.length = 0
+    backends.BACKENDS.push(...saved)
+  }
+})
+test('search_stats reports engine cooldowns without probing', async () => {
+  const backends = await import(new URL('../lib/backends.js', import.meta.url).href)
+  const saved = backends.BACKENDS.slice()
+  backends.BACKENDS.length = 0
+  backends.BACKENDS.push({
+    id: 'cool-down', label: 'cool', group: 'bench', time: false, timeoutMs: 2_000,
+    async run() { throw new Error('upstream said no') },
+  })
+  try {
+    const mod = await loadPlugin()
+    const { ctx, registered } = fakeContext()
+    mod.apply(ctx, {})
+    const search = registered.tools.find((tool) => tool.name === 'advanced_search')
+    await assert.rejects(search.execute({ query: 'anything' }, { signal: undefined }))
+    const stats = registered.tools.find((tool) => tool.name === 'search_stats')
+    const value = await stats.execute({}, { signal: undefined })
+    const row = value.health.find((entry) => entry.id === 'cool-down')
+    assert.ok(row, 'search_stats must report every backend')
+    assert.equal(row.failures, 1)
+    assert.ok(row.coolingMs > 0, 'the failed engine is cooling and will be skipped')
+    assert.match(row.lastError, /upstream said no/)
+    assert.deepEqual(value.egress.blocked, [])
+    assert.equal(value.totalHealth ?? value.health.length, 1)
   } finally {
     backends.BACKENDS.length = 0
     backends.BACKENDS.push(...saved)

@@ -451,6 +451,15 @@ routable, dampak nol).
   berikutnya (inflight dibagi, tidak ada probe ganda). Test: refresh
   menggantung → `null` < 1.5 s, refresh cepat → URL, refresh gagal → `null`,
   egress nonaktif → tidak memanggil refresh. Suite 143 → 145.
+- **Budget habis ≠ engine gagal (2026-12-12).** Ditemukan lewat flake: test
+  "scheduler stops a hung ring at its whole-search budget" sesekali gagal
+  karena loop bisa keluar dengan `MULQI_ALL_BACKENDS_FAILED` ketika timeout
+  terakhir menyisakan 1-2 ms — kode error bergantung pada jitter. Sekarang
+  `search()` menghitung `budgetOnly`: true hanya bila SETIAP attempt
+  dipotong budget (`budgetLimited` + `timedOut`), lalu melempar
+  `MULQI_BUDGET_EXHAUSTED` dengan pesan "budget of Nms exhausted". Engine
+  yang gagal instan di bawah timeout terbatas tetap `ALL_BACKENDS_FAILED`
+  (ada test-nya). `attempts[]` kini juga memuat `timedOut`. Suite 146 → 149.
 
 ### Peringatan operasional (2026-12-03)
 

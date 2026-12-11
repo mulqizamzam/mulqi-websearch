@@ -39,7 +39,7 @@ Every queued engine is key-gated and no key is configured. Add at least one key,
 
 ## `MULQI_ALL_BACKENDS_FAILED`
 
-Every attempted engine threw. Read the `attempts` array on the error or the `fell back past:` line in the tool card; each entry carries `backend` and `error`. Causes include network failure, invalid credentials, CLI missing, and upstream API errors. `free_search_test` isolates which engines are currently answering.
+Every attempted engine threw. Read the `attempts` array on the error or the `fell back past:` line in the tool card; each entry carries `backend`, `error`, `ms`, `blocked`, `budgetLimited`, and `timedOut`. Causes include network failure, invalid credentials, CLI missing, and upstream API errors. `free_search_test` isolates which engines are currently answering, and `search_stats` shows the same engines' cooldowns without touching the network.
 
 ## `MULQI_NO_RESULTS`
 
@@ -47,7 +47,7 @@ Every attempted engine returned a valid zero-result answer. This is not an engin
 
 ## `MULQI_BUDGET_EXHAUSTED`
 
-The whole-search `searchBudgetMs` elapsed before any engine answered (default 100000ms; configured values clamped to 115000ms). The error carries `attempts`. Check upstream latency with `free_search_test`; reduce `maxAttempts` if several slow engines are being tried in sequence.
+The whole-search `searchBudgetMs` elapsed before any engine answered (default 100000ms; configured values clamped to 115000ms). The error carries `attempts`. It is also the honest answer when every engine was cut short by the remaining budget — those attempts show `budgetLimited: true` and `timedOut: true`, and none of them was cooled. Check upstream latency with `free_search_test`; reduce `maxAttempts` if several slow engines are being tried in sequence.
 
 ## `MULQI_ABORTED`
 
