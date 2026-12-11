@@ -272,6 +272,32 @@ test('a stalled explicit proxy fails fast instead of hanging for the fetch timeo
     }
   })
 })
+test('search_stats reports the egress owner without leaking proxy credentials', async () => {
+  await withRestoredDispatcher(async function () {
+    const mod = await loadPlugin()
+    const direct = fakeContext()
+    mod.apply(direct.ctx, {})
+    try {
+      const stats = direct.registered.tools.find(function (tool) { return tool.name === 'search_stats' })
+      assert.equal((await stats.execute({}, { signal: undefined })).egress.owner, 'direct')
+    } finally {
+      for (const cleanup of direct.registered.cleansups) cleanup()
+    }
+    const proxied = fakeContext()
+    mod.apply(proxied.ctx, { proxies: ['http://user:secret@127.0.0.1:40001'] })
+    try {
+      const stats = proxied.registered.tools.find(function (tool) { return tool.name === 'search_stats' })
+      const egress = (await stats.execute({}, { signal: undefined })).egress
+      assert.equal(egress.owner, 'proxies')
+      assert.deepEqual(egress.proxies, ['http://127.0.0.1:40001'], 'credentials must never reach a tool result')
+      assert.equal(egress.active, 'http://127.0.0.1:40001')
+      assert.equal(egress.count, 1)
+      assert.equal(egress.guardMs, 8000)
+    } finally {
+      for (const cleanup of proxied.registered.cleansups) cleanup()
+    }
+  })
+})
 test('loopback detection covers every host form undici hands over', () => {
   for (const host of ['127.0.0.1', '127.9.9.9', 'localhost', 'api.localhost', '0.0.0.0', '::1', '[::1]',
     '0:0:0:0:0:0:0:1', '::ffff:127.0.0.1', '::ffff:7f00:1', '[::ffff:7f00:1]']) {

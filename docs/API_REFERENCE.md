@@ -120,7 +120,7 @@ Output: `ok`, `backend`, `content?`, `sources[]`, `truncated`, `attempts[]`, and
 | `engines` | string[] | no | Subset of backend ids; default all |
 | `query` | string | no | Default `DeepSeek Harness` |
 
-Output: `query`, `ok`, `total`, `elapsedMs`, `budgetMs`, `results[]`, `health[]`. Up to 4 engines are probed at once; `results[]` stays in ring order. The probe does not mutate scheduler health; `health[]` reflects prior searches.
+Output: `query`, `ok`, `total`, `elapsedMs`, `budgetMs`, `results[]`, `health[]`, and `egress`. Up to 4 engines are probed at once; `results[]` stays in ring order. A probe is a real attempt: it feeds the same health map the scheduler reads (`ok` marks the engine healthy, a failure cools it), so `health[]` reflects both this probe and prior searches.
 
 ### `platform_search`
 
@@ -155,6 +155,18 @@ Output: `summary`, `content`, `links[]`, `uncertainty[]`, `warnings[]`, `truncat
 No parameters.
 
 Output: `ok`, `sinceProcessStart`, `cache` (`enabled`, `hits`, `misses`, `inFlightJoins`, `hitRate`, `size`, `maxEntries`), `fetchCache` (`enabled`, `hits`, `misses`, `inFlightJoins`, `size`, `maxEntries`), `engines[]` (`id`, `attempts`, `ok`, `empty`, `failed`, `blocked`, `avgMs`, `p50Ms`, `p95Ms`, `lastError`), and `totals` (`searches`, `aborted`, `budgetExhausted`, `noResults`, `allBackendsFailed`, `staleServed`, `avgWallMs`, `p50WallMs`, `p95WallMs`).
+
+Output also carries `egress`, the path a request takes right now:
+
+| Field | Meaning |
+|---|---|
+| `owner` | `direct`, `proxies` (explicit `config.proxies`), or `warp` (plugin-owned WARP) |
+| `active` | Scheme/host/port of the proxy in force, or `null` (direct, or WARP withdrawn) |
+| `proxies` / `count` | Redacted list and size of the explicit proxy pool (`proxies` owner only) |
+| `guardMs` | The guard bounding one request on that egress |
+| `reason` | Why a WARP endpoint is absent (WARP owner only; empty when direct) |
+
+Credentials in a proxy URL (`http://user:pass@host`) never appear in the result. `free_search_test` reports the same `egress` block plus `suspicious`, `blocked[]`, and `advice`.
 
 Metrics are process-local and bounded: rolling latency samples are capped at 200 values, and `lastError` is redacted and capped at 200 characters. Cache counters are global to the search cache; engine/totals counters are recorded on the `advanced_search` path.
 
