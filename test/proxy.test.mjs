@@ -231,6 +231,47 @@ test('a dispatcher swap is recorded in the egress log', async () => {
   })
 })
 
+test('a stalled explicit proxy fails fast instead of hanging for the fetch timeout', async () => {
+  // An operator-supplied proxy that accepts the connection and never answers
+  // used to burn the whole fetch timeout on every call. The guard turns that
+  // into one bounded error that names the proxy.
+  await withRestoredDispatcher(async function () {
+    const sockets = new Set()
+    const stalled = net.createServer(function (client) {
+      sockets.add(client)
+      client.on('error', function () {})
+      client.on('close', function () { sockets.delete(client) })
+    })
+    await new Promise(function (resolve) { stalled.listen(0, '127.0.0.1', resolve) })
+    const mod = await loadPlugin()
+    const { ctx, registered } = fakeContext()
+    mod.apply(ctx, {
+      proxies: ['http://127.0.0.1:' + stalled.address().port],
+      proxyGuardMs: 1_000,
+      searchCacheTtlMs: 0, fetchCacheTtlMs: 0,
+    })
+    const startedAt = Date.now()
+    try {
+      await assert.rejects(
+        registered.fetch[0].fetch({ url: 'http://192.0.2.10/' }, undefined),
+        function (error) {
+          assert.equal(error.code, 'MULQI_EGRESS_TIMEOUT')
+          assert.match(error.message, /egress proxy http:\/\/127\.0\.0\.1:\d+ did not answer within 1000ms/)
+          assert.match(error.message, /explicit proxies are not bypassed automatically/)
+          return true
+        },
+      )
+      const elapsed = Date.now() - startedAt
+      assert.ok(elapsed < 5_000, 'the guard must bound the attempt, elapsed ' + elapsed + 'ms')
+    } finally {
+      for (const cleanup of registered.cleansups) cleanup()
+      // net.Server has no closeAllConnections: destroy the held sockets first,
+      // otherwise close() waits forever on the client the proxy never answered.
+      for (const socket of sockets) socket.destroy()
+      await new Promise(function (resolve) { stalled.close(resolve) })
+    }
+  })
+})
 test('loopback detection covers every host form undici hands over', () => {
   for (const host of ['127.0.0.1', '127.9.9.9', 'localhost', 'api.localhost', '0.0.0.0', '::1', '[::1]',
     '0:0:0:0:0:0:0:1', '::ffff:127.0.0.1', '::ffff:7f00:1', '[::ffff:7f00:1]']) {

@@ -54,6 +54,12 @@ The swap is still process-wide for **non-loopback** traffic, so a dead tunnel
 affects other internet calls made by other plugins until the next TTL probe
 (or `warpGuardMs`) restores the direct dispatcher.
 
+An explicit `proxies` entry has no TTL and is never withdrawn automatically
+(a direct fallback would hide a broken tunnel and defeat the reason it was
+configured). It is bounded instead: `proxyGuardMs` (default 8000) aborts the
+request with `MULQI_EGRESS_TIMEOUT` naming the proxy, so a black-holed proxy
+costs one bounded error per call instead of the whole fetch timeout.
+
 Per-request scoping (`dispatcher` in each `fetch` option) cannot replace it:
 the reused engines in `vendor/dsh-free-search` call the global `fetch`, and
 they are the main search path (`ddg`, `bing`, `searxng`, ...). Routing them at

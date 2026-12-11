@@ -164,6 +164,22 @@ curl -s -x http://127.0.0.1:40001 https://api.ipify.org  # evidence the tunnel i
 If the tunnel hangs, set `warp: false` / `proxies: []` and reload the plugin:
 the TTL probe restores the direct dispatcher, and `warpGuardMs` (default
 10000) bounds the next request instead of waiting for the fetch timeout.
+## `MULQI_EGRESS_TIMEOUT`
+
+An egress guard aborted the attempt: the configured proxy accepted the
+connection but never answered within `proxyGuardMs` (explicit `proxies`) or
+`warpGuardMs` (`warp: true`).
+
+- `proxies`: the error names a redacted proxy label (`http://127.0.0.1:40001`)
+  and is final — explicit proxies are not bypassed automatically. Check the
+  proxy with `curl -s -x <proxy> https://1.1.1.1/cdn-cgi/trace`, or clear
+  `config.proxies` to egress directly.
+- `warp: true`: the endpoint is withdrawn and the same call is retried once on
+  the direct dispatcher; the next TTL window re-probes. If the retry also
+  fails, the error is the engine's own, not the guard's.
+
+Both guards bound one request, not the whole tool call: a search still walks
+the ring within `searchBudgetMs`.
 ## SearXNG always fails
 
 Public instances frequently return `403`, `429`, or anti-bot HTML. The walker marks those instances dead for 600000ms and tries live ones first. Point `searxngInstances` at an instance you control with the JSON API enabled. A `200 text/html` response means JSON is disabled on that instance; zero JSON results is a valid answer, not a refusal.

@@ -423,6 +423,16 @@ routable, dampak nol).
   milik proxy ini. Test: routing lewat tunnel ke alamat publik TEST-NET-1
   (192.0.2.10 — hanya tunnel yang bisa mengantar body), bypass loopback,
   aktivasi ganda, jejak log. Suite 128 → 131 test, 0 gagal.
+- **Proxy eksplisit gagal cepat (2026-12-12).** Sebelumnya `config.proxies`
+  tanpa health check: proxy yang menerima koneksi lalu diam membuat SETIAP
+  request menggantung sampai `fetchTimeoutMs` (100 s). Sekarang
+  `proxyGuardMs` (default 8000, clamp 1000-30000) membatalkan attempt dan
+  melempar `MULQI_EGRESS_TIMEOUT` dengan label proxy ter-redaksi
+  (`describeProxyUrl` membuang kredensial). Proxy eksplisit TIDAK pernah
+  di-bypass otomatis (fallback diam-diam menyembunyikan tunnel rusak);
+  kosongkan `proxies` untuk egress langsung. WARP tetap punya perilaku lama:
+  endpoint ditarik lalu retry direct. Test: proxy blackhole → error < 5 s,
+  pesan menyebut proxy. Suite 131 → 133.
 
 ### Peringatan operasional (2026-12-03)
 

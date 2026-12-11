@@ -50,6 +50,7 @@ The `ctx.web` seam itself has only two config keys:
 | `warpProbeUrl` | string | `https://1.1.1.1/cdn-cgi/trace` | Endpoint probed through a candidate proxy to prove the tunnel carries traffic |
 | `warpRetryMs` | number | `60000` | How long a probe result (alive or dead) is trusted before re-probing |
 | `warpGuardMs` | number | `8000` | How long a request may sit on the WARP dispatcher before the attempt is aborted and retried on the direct path (clamp 1000-30000) |
+| `proxyGuardMs` | number | `8000` | How long a request may sit on an explicit `proxies` entry before it fails with `MULQI_EGRESS_TIMEOUT` naming the proxy (clamp 1000-30000) |
 
 Full example:
 
@@ -139,11 +140,19 @@ in ~0.8 s through the proxy versus ~3 s on the direct path. WSL caveats
 (iptables prerequisite, `debug connectivity-check disable`, proxy-port
 collisions) are listed in docs/TROUBLESHOOTING.md.
 
+A proxy that accepts the connection and then never answers is bounded by
+`proxyGuardMs` (default 8000): the call is aborted and fails with
+`MULQI_EGRESS_TIMEOUT` naming the proxy, instead of burning the whole fetch
+timeout. An explicit proxy list is never bypassed automatically — a silent
+fallback to the direct path would hide a broken tunnel and defeat the reason
+the proxy was configured. Clear `proxies` to egress directly.
+
 Limitations: the modsearch CLI child process is a separate process and is
 NOT routed by `proxies`; point it at a proxy through its own `HTTP(S)_PROXY`
 environment if needed. The dispatcher swap is process-wide for the duration
 of the plugin's life, because Node's global fetch has no per-call dispatcher
-slot.
+slot. Loopback traffic always bypasses the proxy, so DSH's own control plane
+is never tunneled (see docs/EGRESS.md).
 
 ## WARP egress owned by the plugin (`warp`)
 
