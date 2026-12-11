@@ -163,6 +163,7 @@ Output also carries `egress`, the path a request takes right now:
 | `owner` | `direct`, `proxies` (explicit `config.proxies`), or `warp` (plugin-owned WARP) |
 | `active` | Scheme/host/port of the proxy in force, or `null` (direct, or WARP withdrawn) |
 | `proxies` / `count` | Redacted list and size of the explicit proxy pool (`proxies` owner only) |
+| `unhealthy` | Pool members currently in cooldown after a connect-level failure (`proxies` owner only) |
 | `guardMs` | The guard bounding one request on that egress |
 | `reason` | Why a WARP endpoint is absent (WARP owner only; empty when direct) |
 
@@ -214,6 +215,7 @@ Errors thrown by `RoundRobinScheduler.search()` carry a `code` property:
 | `MULQI_BUDGET_EXHAUSTED` | Whole-search `searchBudgetMs` elapsed; error carries `attempts`. Also reported when the ring ran out: if every attempt was cut short by the remaining budget (`budgetLimited: true` and `timedOut: true` on each), the search is out of time, not out of engines. An engine that fails instantly under a capped timeout does not qualify |
 | `MULQI_NO_RESULTS` | Every attempted engine returned a valid zero-result answer |
 | `MULQI_ALL_BACKENDS_FAILED` | Every attempted engine threw (at least one on its own merit, not merely a budget-capped timeout). Each `attempts[]` entry carries `backend`, `ok`, `ms`, `error`, `blocked`, `budgetLimited`, and `timedOut` |
+| `MULQI_EGRESS_UNREACHABLE` | The configured `proxies` endpoint refused or could not complete a connection. The fetch path reports it instead of falling back to the modsearch CLI, which is a separate process and is not routed by `proxies` — a silent direct retry would bypass the operator's egress and hide the cause |
 
 Additional thrown messages: `invalid timeRange: <value>` (including impossible dates such as `2026-02-30`), `query is required`, `result limit must be a positive number`, `platform must be one of: ...`, `read_page needs an http(s) url`, `x_search needs a non-empty query`, `unsupported URL scheme: <scheme>`, `modsearch CLI not configured: set modsearchCli or MODSEARCH_CLI`, `modsearch ... produced no JSON: ...`, `modsearch ... output exceeded 1000000 chars`, `mulqi-fetch could not retrieve <url> - <failures>`, `<label> timed out after <ms>ms`, and the fatal `FETCH_*` codes (`FETCH_SCHEME_DENIED`, `FETCH_HOST_DENIED`, `FETCH_PORT_DENIED`, `FETCH_DNS_FAILED`, `FETCH_REDIRECT_DENIED`, `FETCH_REDIRECT_LOOP`). CLI-derived fragments pass through `redactSecrets()`: values from `config.keys`, the eight recognized env keys, and `Bearer <token>` patterns become `[redacted]`.
 

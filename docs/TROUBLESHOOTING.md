@@ -180,6 +180,23 @@ connection but never answered within `proxyGuardMs` (explicit `proxies`) or
 
 Both guards bound one request, not the whole tool call: a search still walks
 the ring within `searchBudgetMs`.
+## `MULQI_EGRESS_UNREACHABLE`
+
+A `config.proxies` endpoint refused the connection (or the tunnel could not be
+opened), so the fetch provider stopped instead of falling back to the
+modsearch CLI. That fallback is a separate process and is not routed by
+`proxies`; using it would silently bypass the egress you configured and turn
+the real cause into a guard timeout.
+
+Checks:
+
+```bash
+curl -s -x http://127.0.0.1:40001 https://1.1.1.1/cdn-cgi/trace   # does the proxy answer?
+tail -5 ~/.dsh/logs/mulqi-egress.log                              # swap/proxy-down trail
+```
+
+With a pool, the failed member is skipped for 30 s (`search_stats` →
+`egress.unhealthy`). Clear `config.proxies` if this host must egress directly.
 ## SearXNG always fails
 
 Public instances frequently return `403`, `429`, or anti-bot HTML. The walker marks those instances dead for 600000ms and tries live ones first. Point `searxngInstances` at an instance you control with the JSON API enabled. A `200 text/html` response means JSON is disabled on that instance; zero JSON results is a valid answer, not a refusal.

@@ -97,7 +97,7 @@ Internal working notes remain in [NOTES.md](NOTES.md).
 
 ## Verification status
 
-At v1.7.0 (2026-12-12), `npm run verify` passes 149 tests, 0 failures, in about 2.0 seconds. Live probes on this host (v1.2.2): Exa MCP search returned 3 sources in 604ms; `example.com` fetch returned status 200 with a 500-character capped body and `truncated: true`; a 100000-character search summary and a 100000-character X summary were both capped to 500 characters with `truncated: true`. Run your own checks after installation — see [Quick Start](docs/QUICKSTART.md).
+At v1.7.0 (2026-12-12), `npm run verify` passes 152 tests, 0 failures, in about 2.0 seconds. Live probes on this host (v1.2.2): Exa MCP search returned 3 sources in 604ms; `example.com` fetch returned status 200 with a 500-character capped body and `truncated: true`; a 100000-character search summary and a 100000-character X summary were both capped to 500 characters with `truncated: true`. Run your own checks after installation — see [Quick Start](docs/QUICKSTART.md).
 
 ## Repository
 

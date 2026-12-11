@@ -67,11 +67,26 @@ all therefore requires the global dispatcher. Only the modsearch CLI is out of
 reach for a different reason — it is a child process and uses its own
 `HTTP(S)_PROXY` environment.
 
+## Proxy pools
+
+`proxies` accepts a list, tried round-robin. A member that fails at the
+connection level (refused, reset, unreachable, connect timeout — including
+the wrapped `TypeError: fetch failed` form Node's fetch produces) is marked
+`down` for 30 s and skipped. Aborts never mark a member down: a caller abort
+or the request guard is not evidence about the proxy. When every member is
+cooling, the next one is still attempted — a pool is capacity, never a gate.
+
+An unreachable member surfaces as `MULQI_EGRESS_UNREACHABLE` instead of a
+guard timeout, and the fetch path does not fall back to the modsearch CLI:
+that child process is not routed by `proxies`, so using it would bypass the
+configured egress silently.
+
 ## Tests that lock this
 
 `test/proxy.test.mjs` (all hermetic, no network): routing through a CONNECT
 fixture to an unroutable public literal (`192.0.2.10` — a 200 can only come
 through the tunnel), loopback bypass while the proxy is installed, double
-activation not re-installing disposed pools, the egress-log trail, and the
+activation not re-installing disposed pools, the egress-log trail, the
 loopback host-form matrix (127/8, `::1`, expanded `::1`, `::ffff:7f00:1`,
-`*.localhost`).
+`*.localhost`), pool failover after a refused member, all-members-cooling
+still attempting, and cooldown expiry with an injected clock.

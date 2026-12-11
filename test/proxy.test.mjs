@@ -298,6 +298,105 @@ test('search_stats reports the egress owner without leaking proxy credentials', 
     }
   })
 })
+test('a dead pool member is skipped after its first failure', async () => {
+  await withRestoredDispatcher(async function () {
+    const upstream = await startServer(function (request, response) {
+      response.setHeader('content-type', 'text/plain')
+      response.end('VIA-LIVE-PROXY')
+    })
+    const live = await startProxy('127.0.0.1:' + upstream.port)
+    // A bound-then-closed port is a deterministic refused connection.
+    const probeServer = net.createServer()
+    await new Promise(function (resolve) { probeServer.listen(0, '127.0.0.1', resolve) })
+    const deadPort = probeServer.address().port
+    await new Promise(function (resolve) { probeServer.close(resolve) })
+    const deadUrl = 'http://127.0.0.1:' + deadPort
+    const liveUrl = 'http://127.0.0.1:' + live.port
+    const mod = await loadPlugin()
+    const { ctx, registered } = fakeContext()
+    mod.apply(ctx, {
+      proxies: [deadUrl, liveUrl],
+      networkPolicy: { allowPrivateHosts: true },
+      searchCacheTtlMs: 0, fetchCacheTtlMs: 0,
+    })
+    try {
+      // First call lands on the dead member and fails on its own merit.
+      await assert.rejects(
+        registered.fetch[0].fetch({ url: 'http://192.0.2.10/' }, undefined),
+        function (error) {
+          assert.equal(error.code, 'MULQI_EGRESS_UNREACHABLE', 'a refused proxy is reported as such, not as a guard timeout')
+          assert.match(error.message, /will not bypass an explicit proxy/)
+          return true
+        },
+      )
+      const stats = registered.tools.find(function (tool) { return tool.name === 'search_stats' })
+      const afterFailure = await stats.execute({}, { signal: undefined })
+      assert.deepEqual(afterFailure.egress.unhealthy, ['http://127.0.0.1:' + deadPort], 'the refused member is reported as down')
+
+      // The next call rotates past the cooling member onto the live tunnel.
+      const result = await registered.fetch[0].fetch({ url: 'http://192.0.2.11/' }, undefined)
+      assert.equal(result.statusCode, 200)
+      assert.equal(result.body.content, 'VIA-LIVE-PROXY')
+      assert.equal(live.log.length, 1, 'only the live proxy served a request')
+    } finally {
+      for (const cleanup of registered.cleansups) cleanup()
+      await stopProxy(live)
+      await closeServer(upstream.server)
+    }
+  })
+})
+
+test('a fully cooling pool still attempts a member instead of refusing traffic', async () => {
+  await withRestoredDispatcher(async function () {
+    const probeServer = net.createServer()
+    await new Promise(function (resolve) { probeServer.listen(0, '127.0.0.1', resolve) })
+    const port = probeServer.address().port
+    await new Promise(function (resolve) { probeServer.close(resolve) })
+    const url = 'http://127.0.0.1:' + port
+    const { createProxyDispatcher } = await import('../lib/proxy.js')
+    const wiring = createProxyDispatcher([url])
+    const restore = wiring.activate()
+    try {
+      await assert.rejects(fetch('http://192.0.2.10/'))
+      assert.equal(wiring.poolState()[0].down, true)
+      // Skipping is an optimization, never a gate: with every member down the
+      // request is still attempted and fails on the connection, not on policy.
+      await assert.rejects(fetch('http://192.0.2.10/'))
+    } finally {
+      restore()
+      wiring.dispose()
+    }
+  })
+})
+
+test('a cooling member returns to rotation when its cooldown expires', async () => {
+  await withRestoredDispatcher(async function () {
+    const probeServer = net.createServer()
+    await new Promise(function (resolve) { probeServer.listen(0, '127.0.0.1', resolve) })
+    const port = probeServer.address().port
+    await new Promise(function (resolve) { probeServer.close(resolve) })
+    let clock = 1_000
+    const { createProxyDispatcher } = await import('../lib/proxy.js')
+    const wiring = createProxyDispatcher(['http://127.0.0.1:' + port], {
+      now: function () { return clock },
+      cooldownMs: 5_000,
+    })
+    const restore = wiring.activate()
+    try {
+      await assert.rejects(fetch('http://192.0.2.10/'))
+      const down = wiring.poolState()[0]
+      assert.equal(down.down, true)
+      assert.equal(down.retryInMs, 5_000)
+      clock += 5_001
+      const back = wiring.poolState()[0]
+      assert.equal(back.down, false, 'the cooldown, not a manual reset, restores the member')
+      assert.equal(back.retryInMs, 0)
+    } finally {
+      restore()
+      wiring.dispose()
+    }
+  })
+})
 test('loopback detection covers every host form undici hands over', () => {
   for (const host of ['127.0.0.1', '127.9.9.9', 'localhost', 'api.localhost', '0.0.0.0', '::1', '[::1]',
     '0:0:0:0:0:0:0:1', '::ffff:127.0.0.1', '::ffff:7f00:1', '[::ffff:7f00:1]']) {

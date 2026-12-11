@@ -460,6 +460,24 @@ routable, dampak nol).
   `MULQI_BUDGET_EXHAUSTED` dengan pesan "budget of Nms exhausted". Engine
   yang gagal instan di bawah timeout terbatas tetap `ALL_BACKENDS_FAILED`
   (ada test-nya). `attempts[]` kini juga memuat `timedOut`. Suite 146 → 149.
+- **Pool proxy dengan cooldown (2026-12-12).** Sebelumnya round-robin tetap
+  menabrak anggota mati tiap giliran. Sekarang `dispatch()` memilih anggota
+  sehat pertama dari kursor; kegagalan level-koneksi
+  (ECONNREFUSED/ECONNRESET/ENOTFOUND/EAI_AGAIN/EHOSTUNREACH/ENETUNREACH/ETIMEDOUT/
+  UND_ERR_*) menandai anggota `down` 30 s (log `proxy-down`, `egress.unhealthy`
+  di `search_stats`). Abort tidak pernah menurunkan anggota. Semua anggota
+  cooling → tetap dicoba (pool = kapasitas, bukan gerbang). Error dibaca dari
+  rantai `cause` karena Node fetch membungkusnya jadi `TypeError: fetch failed`.
+- **Temuan saat implementasi:** handler Node fetch memakai `onResponseError(controller, err)`,
+  bukan `onError(err)`. Tap awal cuma menangkap `onError` → anggota tak pernah
+  ditandai down; tap juga harus meneruskan seluruh argumen (bukan hanya error)
+  supaya error tetap sampai ke fetch.
+- **CLI fallback = bypass proxy (bug).** Saat proxy menolak koneksi,
+  `retrievePage()` jatuh ke `modsearchReadPage` (child process, TIDAK dirutekan
+  `proxies`) dan request menggantung sampai guard → dilaporkan sebagai
+  `MULQI_EGRESS_TIMEOUT`. Sekarang kegagalan proxy langsung menjadi
+  `MULQI_EGRESS_UNREACHABLE` (14 ms di reproduksi) tanpa fallback CLI. Suite
+  149 → 152.
 
 ### Peringatan operasional (2026-12-03)
 
