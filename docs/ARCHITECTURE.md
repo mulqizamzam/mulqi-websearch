@@ -14,7 +14,7 @@ Describes the implementation at v1.7.0. Every path and constant below is read fr
 | `lib/result-cache.js` | Bounded single-flight TTL caches for search outcomes and successful fetch results |
 | `lib/metrics.js` | Bounded process-start counters and rolling p50/p95 latency for `search_stats` |
 | `lib/html-distill.js` | Conservative HTML-to-text distillation for fetch bodies |
-| `lib/proxy.js` | `createProxyDispatcher()` — optional `config.proxies` egress routing through undici `ProxyAgent` (round-robin, global-dispatcher swap for the plugin's lifetime) |
+| `lib/proxy.js` | `createProxyDispatcher()` — optional `config.proxies` egress routing through undici `ProxyAgent` (round-robin, global-dispatcher swap for the plugin's lifetime; loopback always bypasses the proxy, and every swap is logged to `$DSH_HOME/logs/mulqi-egress.log`) |
 | `lib/warp.js` | WARP proxy-mode lifecycle: `warpProxyCandidates()`, `parseWarpMode()`, `probeHttpProxy()`, `ensureWarpProxy()` — detection, optional `warp-cli` repair, and a hard refusal to touch a tunnel-mode WARP (Tailscale keeps routes/DNS) |
 | `cordis.patch.yml` | Bundle patch: inserts the plugin, pins `web.searchProvider` and `web.fetchProvider` |
 

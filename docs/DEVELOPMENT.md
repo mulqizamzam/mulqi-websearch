@@ -42,7 +42,7 @@ node --check lib/backends.js lib/scheduler.js lib/index.js
 node --test test/regression.test.mjs
 ```
 
-At v1.7.0 the suite reports 101 tests (47 regression + 10 cache/parser + 7 egress + 7 foundation + 14 Wave 2 + 16 Wave 3), 0 failures, in about 2.1 seconds. It uses only `node:assert`, `node:http`, `node:test`, and temporary files — no test framework or new dependency. The first search test patches `RoundRobinScheduler.prototype.search` so the suite stays offline; overriding the provider does not work because `advanced_search.execute()` calls the scheduler directly.
+At v1.7.0 (2026-12-12) the suite reports 134 tests across 8 files (regression 56, wave-c 16, wave-b 14, warp 12, perf-cache 11, proxy 10, egress 7, foundation 7), 0 failures, in about 2.0 seconds. It uses only `node:assert`, `node:http`, `node:test`, and temporary files — no test framework or new dependency. The first search test patches `RoundRobinScheduler.prototype.search` so the suite stays offline; overriding the provider does not work because `advanced_search.execute()` calls the scheduler directly.
 
 ## What the tests lock
 
