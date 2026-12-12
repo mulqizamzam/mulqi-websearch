@@ -1,0 +1,30 @@
+# .telaah persistent state — mulqi-websearch
+objective: continuous autonomous improvement of the mulqi-websearch DSH plugin (v1.7.0 line)
+updated: 2026-12-12T11:05+07:00
+
+repo: {remote: mulqizamzam/mulqi-websearch, branch: main, head: 7cc0592, sync: clean}
+suite: {tests: 194, files: 13, failures: 0, gate: node bench/bench.mjs --check}
+timeline: {tree: tree-96eed5fece789475, leaves: 34, all: done}
+
+shipped_this_session:
+  - 521c1a9 wayback archive fallback on failed fetch
+  - 5773e13 charset-aware fetch decoding (header, meta sniff, UTF-8)
+  - 9bc88c2 archive/charset provenance through fetch_many and search_then_read
+  - 4b917cc fetch counters in search_stats (lib/fetch-metrics.js)
+  - 29599c8 engine health persistence ($DSH_HOME/state/mulqi-websearch-health.json, lib/health-state.js)
+  - 7cc0592 docs hash fix
+
+live_confirmation: 'health state file written by the running DSH at 05:05 on 2026-12-12 (rows:[] — no active cooldowns)'
+
+deferred_candidates:
+  - crash-resistant health persistence (throttled periodic write instead of unload-only)
+  - statistical charset detection for pages declaring no charset
+  - multi-key rotation per keyed engine
+  - 198.18.0.0/15 net-policy block: risky, Clash/mihomo fake-IP uses this range — needs config opt-out first
+  - optional tools: mulqi_cache, mulqi_diagnose, mulqi_keys
+
+constraints:
+  - zero new runtime dependencies (undici only)
+  - policy refusals and egress failures must never reach the archive fallback
+  - loopback egress bypass stays mandatory (DSH gateway on 127.0.0.1:20127)
+  - no credentials in errors, state file, or stats output
