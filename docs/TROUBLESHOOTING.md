@@ -223,7 +223,7 @@ The direct request failed - non-2xx status, empty body, or a network error - so 
 
 ## An engine is already cooling right after a restart
 
-That is persisted health working: the plugin saved the cooldown when it unloaded and restored it at load, so an engine that refused the egress twenty minutes ago is not retried immediately. Entries only survive while they are still valid - an expired cooldown is dropped at load, and an entry for an engine that no longer exists is ignored. To start clean, delete `$DSH_HOME/state/mulqi-websearch-health.json` or set `persistEngineHealth: false`.
+That is persisted health working: the plugin saved the cooldown when it unloaded and restored it at load, so an engine that refused the egress twenty minutes ago is not retried immediately. Entries only survive while they are still valid - an expired cooldown is dropped at load, and an entry for an engine that no longer exists is ignored. To start clean, delete `$DSH_HOME/state/mulqi-websearch-health.json` or set `persistEngineHealth: false`. Saves are coalesced into one write per 5s, so the file can trail the in-memory state by a few seconds; `engineHealthSaveIntervalMs: 0` restores unload-only writes.
 
 ## Garbled characters in a fetched body
 

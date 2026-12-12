@@ -7,9 +7,74 @@ import test from 'node:test'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { readHealthState, resolveHealthStatePath, writeHealthState } from '../lib/health-state.js'
+import { createHealthPersister, readHealthState, resolveHealthStatePath, writeHealthState } from '../lib/health-state.js'
 import { RoundRobinScheduler } from '../lib/scheduler.js'
 import { fakeContext, loadPlugin } from './helpers.mjs'
+
+test('the persister coalesces changes into one write per window', async () => {
+  const written = []
+  const persister = createHealthPersister({
+    path: '/tmp/health.json',
+    intervalMs: 10,
+    snapshot: function () { return { version: 1, savedAt: written.length + 1, rows: [] } },
+    write: function (path, state) { written.push({ path, state }); return true },
+  })
+  for (let i = 0; i < 10; i += 1) persister.touch()
+  assert.equal(persister.stats().coalesced, 9)
+  assert.equal(persister.pending(), true)
+  assert.equal(written.length, 0, 'nothing is written before the window closes')
+  await new Promise(function (resolve) { setTimeout(resolve, 40) })
+  assert.equal(written.length, 1)
+  assert.equal(persister.pending(), false)
+  assert.equal(persister.stats().writes, 1)
+  persister.dispose()
+})
+
+test('the persister flushes on dispose and then goes quiet', async () => {
+  const written = []
+  const persister = createHealthPersister({
+    path: '/tmp/health.json',
+    intervalMs: 60000,
+    snapshot: function () { return { version: 1, rows: [{ id: 'alpha' }] } },
+    write: function (_path, state) { written.push(state); return true },
+  })
+  persister.touch()
+  assert.equal(persister.pending(), true)
+  // A pending unload must not lose the change: dispose writes it now.
+  assert.equal(persister.dispose(), true)
+  assert.equal(written.length, 1)
+  assert.deepEqual(written[0].rows, [{ id: 'alpha' }])
+  assert.equal(persister.pending(), false)
+  assert.equal(persister.touch(), false, 'a disposed persister never re-arms')
+  assert.equal(persister.dispose(), false)
+  await new Promise(function (resolve) { setTimeout(resolve, 20) })
+  assert.equal(written.length, 1, 'the cleared timer must not write again')
+})
+
+test('an interval of 0 and a missing path both mean no periodic write', async () => {
+  const written = []
+  const write = function (_path, state) { written.push(state); return true }
+  const off = createHealthPersister({ path: '/tmp/x.json', intervalMs: 0, snapshot: () => ({}), write })
+  assert.equal(off.touch(), false)
+  assert.equal(off.pending(), false)
+  const homeless = createHealthPersister({ path: '', intervalMs: 10, snapshot: () => ({}), write })
+  assert.equal(homeless.touch(), false)
+  assert.equal(homeless.dispose(), false)
+  await new Promise(function (resolve) { setTimeout(resolve, 20) })
+  assert.equal(written.length, 0)
+})
+
+test('a failing write is counted, never thrown', () => {
+  const persister = createHealthPersister({
+    path: '/tmp/x.json',
+    intervalMs: 0,
+    snapshot: function () { return {} },
+    write: function () { return false },
+  })
+  assert.equal(persister.flush(), false)
+  assert.equal(persister.stats().failures, 1)
+  assert.equal(persister.stats().writes, 0)
+})
 
 const backends = [
   { id: 'alpha', label: 'alpha', group: 'free', tier: 'scraper', time: false, timeoutMs: 5000, run: async () => ({ sources: [], truncated: false }) },
@@ -117,6 +182,31 @@ test('a cooldown survives a restart through DSH_HOME', async () => {
       const row = stats.health.find((entry) => entry.id === 'boom')
       assert.ok(row.coolingMs > 0, 'the restored cooldown must still bench the engine')
       for (const cleanup of secondCtx.registered.cleansups) cleanup()
+    })
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('a cooldown reaches the file before the plugin unloads', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'mulqi-dsh-'))
+  try {
+    await withFailingBackend(home, async () => {
+      const mod = await loadPlugin()
+      const { ctx, registered } = fakeContext()
+      mod.apply(ctx, { searchCacheTtlMs: 0, engineHealthSaveIntervalMs: 10 })
+      const advanced = registered.tools.find((tool) => tool.name === 'advanced_search')
+      await assert.rejects(() => advanced.execute({ query: 'crash probe' }, { signal: undefined }))
+      const path = join(home, 'state', 'mulqi-websearch-health.json')
+      // No cleanup here on purpose: a killed process never runs one.
+      await new Promise(function (resolve) { setTimeout(resolve, 80) })
+      const saved = JSON.parse(readFileSync(path, 'utf8'))
+      assert.equal(saved.rows.length, 1)
+      assert.equal(saved.rows[0].id, 'boom')
+      const stats = await registered.tools.find((tool) => tool.name === 'search_stats').execute({}, { signal: undefined })
+      assert.equal(stats.engineHealth.saveIntervalMs, 10)
+      assert.ok(stats.engineHealth.saved >= 1)
+      for (const cleanup of registered.cleansups) cleanup()
     })
   } finally {
     rmSync(home, { recursive: true, force: true })
