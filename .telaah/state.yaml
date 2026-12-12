@@ -1,9 +1,9 @@
 # .telaah persistent state — mulqi-websearch
 objective: continuous autonomous improvement of the mulqi-websearch DSH plugin (v1.7.0 line)
-updated: 2026-12-12T11:30+07:00
+updated: 2026-12-13T08:30+07:00
 
-repo: {remote: mulqizamzam/mulqi-websearch, branch: main, head: 61120a0, sync: clean}
-suite: {tests: 210, files: 14, failures: 0, gate: node bench/bench.mjs --check}
+repo: {remote: mulqizamzam/mulqi-websearch, branch: main, head: c852585, sync: clean}
+suite: {tests: 221, files: 16, failures: 0, gate: 'node bench/bench.mjs --check (exit 0; DISTILL SLOW warning is advisory)'}
 timeline: {tree: tree-96eed5fece789475, leaves: 48, all: done}
 
 shipped_this_session:
@@ -17,6 +17,9 @@ shipped_this_session:
   - 2df0f8d coalesced health saves (crash resistant, engineHealthSaveIntervalMs)
   - 06aea4e Retry-After sets the engine cooldown (parse + 3 backends + SearXNG windows)
   - 61120a0 archive miss negative cache (fetchArchiveMissTtlMs) + miss-counting fix
+  - b328da7 NOTES + .telaah state refresh
+  - c60b488 key pools: per-engine credential rotation with per-key cooldowns
+  - c852585 per-apply SearXNG instance store + restart persistence
 
 live_evidence:
   - health file written by the running DSH at 05:05 (rows:[]); search_stats.engineHealth.saveIntervalMs=5000
@@ -25,10 +28,8 @@ live_evidence:
 
 deferred_candidates:
   - statistical charset detection for pages declaring no charset
-  - multi-key rotation per keyed engine
   - 198.18.0.0/15 net-policy block: risky, Clash/mihomo fake-IP uses this range — needs config opt-out first
   - optional tools: mulqi_cache, mulqi_diagnose, mulqi_keys
-  - searxngDead is module-level state shared by every plugin instance in one process
 
 constraints:
   - zero new runtime dependencies (undici only)

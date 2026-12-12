@@ -740,3 +740,24 @@ Bukti live: fetch `https://example.com/mulqi-dead-page-<ts>` 404 = 1336ms
 `misses: 1`, `suppressed: 1`.
 
 Suite: 210 test / 14 file, 0 gagal; bench gate hijau.
+
+## Dua siklus kunci dan instance (2026-12-13)
+
+1. **Rotasi pool kunci** (`c60b488`). Satu kredensial per engine berarti
+   satu 429 mengeluarkan engine utuh selama cooldown. Nilai kunci kini boleh
+   pool (koma atau array JSON, `config.keys` atau env): scheduler memutar
+   satu slot per attempt; slot yang baru ditolak dilewati (kuota 30 menit,
+   401/403 satu jam, hint Retry-After dipatuhi); pool penuh dingin
+   memverifikasi ulang kunci yang pulih paling dulu, bukan deadlock. Persist
+   hanya posisi slot, bukan nilai; anggota pool ikut masuk set redaksi.
+   `search_stats.health[].keyPool { pool, cooling, active }`. 6 test baru.
+2. **Store SearXNG per-instance + persist** (`c852585`). `searxngDead` yang
+   module-level membuat dua instance plugin dalam satu proses saling
+   mewarisi memori mati. `lib/searxng-store.js`: store per-apply (penolakan
+   hanya memperpanjang, tak pernah memendekkan; baca mem-prune sendiri),
+   default store untuk pemakaian library, file `mulqi-websearch-searxng.json`
+   (coalesced 5s seperti health, hanya base+until, baris kedaluwarsa atau
+   non-http dibuang saat restore). `egress.searxngInstances` + `searxngRestored`
+   kini milik apply, bukan modul. 5 test baru.
+
+Suite: 216 -> 221 test / 16 file, 0 gagal; bench gate hijau (exit 0).
