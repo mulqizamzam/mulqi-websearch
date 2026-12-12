@@ -201,6 +201,8 @@ With a pool, the failed member is skipped for 30 s (`search_stats` →
 
 Public instances frequently return `403`, `429`, or anti-bot HTML. The walker marks those instances dead for 600000ms and tries live ones first. Point `searxngInstances` at an instance you control with the JSON API enabled. A `200 text/html` response means JSON is disabled on that instance; zero JSON results is a valid answer, not a refusal.
 
+A quieted SearXNG instance stays quiet across a restart: with the default layout the store saves `mulqi-websearch-searxng.json` next to the engine health file, and only entries still inside their deadline come back (`searxngRestored` in `search_stats.egress` names how many). To start clean, delete that file or set `persistEngineHealth: false`. An explicit `engineHealthStatePath` is a single-file setup and does not persist the SearXNG store.
+
 ## Slow tool calls above the tool deadline
 
 Every tool declares `timeoutMs: 120000`. `searchBudgetMs` and `fetchTimeoutMs` are both clamped to 115000ms to leave headroom. If a call still hits the tool deadline, inspect `attempts[]` and `elapsedMs`, and check whether an upstream engine is ignoring the abort signal.

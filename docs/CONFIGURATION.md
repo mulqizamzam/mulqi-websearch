@@ -317,6 +317,8 @@ With none present, modsearch engines fail with `modsearch CLI not configured: se
 
 Public instances mostly refuse the JSON API. Configure your own with `searxngInstances`. The walker uses a 6000ms per-instance timeout, a 12000ms total budget, and marks a refusing instance dead for 600000ms. A `403`, `429`, or anti-bot HTML body counts as refusal; zero JSON results does not. Response bodies are capped at 256000 characters: instances are third-party, and a hostile or broken one must not stream an unbounded JSON body into process memory (a truncated body fails to parse and is reported, not buffered).
 
+Each plugin instance owns its dead-instance memory: two `apply()`s in one process never share it. With the default `$DSH_HOME` layout the memory also survives a restart — `mulqi-websearch-searxng.json` next to the engine health file, coalesced on the same `engineHealthSaveIntervalMs` window. A restart restores only entries still inside their deadline; an explicit `engineHealthStatePath` (single-file setup) does not persist the SearXNG store.
+
 Tool-level bounds that are not config keys: search queries are capped at 1000 characters (`advanced_search`, `search_many`, `search_then_read`, `platform_search`, `free_search_test`), and `x_search` `max_results` clamps to 100. The scraper HTML engines (DuckDuckGo, DuckDuckGo Lite, Bing) cap the fetched page at 2000000 characters before parsing.
 
 ## Diagnostics

@@ -182,7 +182,7 @@ Output also carries `egress`, the path a request takes right now:
 | `guardMs` | The guard bounding one request on that egress |
 | `reason` | Why a WARP endpoint is absent (WARP owner only; empty when direct) |
 
-`search_stats` adds `searxngInstances[]` (`base`, `coolingMs`) to `egress`: public SearXNG instances are third-party and refuse often, and their cooldown was previously invisible. It is also the block that reports `suspicious` and, on `free_search_test`, `blocked[]` plus `advice`.
+`search_stats` adds `searxngInstances[]` (`base`, `coolingMs`) and `searxngRestored` to `egress`: public SearXNG instances are third-party and refuse often, and their cooldown was previously invisible. The list reports the calling plugin instance's own store (two `apply()`s in one process keep separate memories), and with the default `$DSH_HOME` layout the entries survive a restart — `searxngRestored` names how many were applied at load. It is also the block that reports `suspicious` and, on `free_search_test`, `blocked[]` plus `advice`.
 
 Each `health[]` row carries `keyPool` (`{ pool, cooling, active }`, absent for single-key engines) and `lastRetryAfterMs`: non-zero only when the engine refused with a `Retry-After` header, in which case that value — not the backoff curve — produced `coolingMs`.
 
