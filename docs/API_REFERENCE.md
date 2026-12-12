@@ -184,7 +184,7 @@ Output also carries `egress`, the path a request takes right now:
 
 `search_stats` adds `searxngInstances[]` (`base`, `coolingMs`) to `egress`: public SearXNG instances are third-party and refuse often, and their cooldown was previously invisible. It is also the block that reports `suspicious` and, on `free_search_test`, `blocked[]` plus `advice`.
 
-Each `health[]` row carries `lastRetryAfterMs`: non-zero only when the engine refused with a `Retry-After` header, in which case that value — not the backoff curve — produced `coolingMs`.
+Each `health[]` row carries `keyPool` (`{ pool, cooling, active }`, absent for single-key engines) and `lastRetryAfterMs`: non-zero only when the engine refused with a `Retry-After` header, in which case that value — not the backoff curve — produced `coolingMs`.
 
 Credentials in a proxy URL (`http://user:pass@host`) never appear in the result.
 

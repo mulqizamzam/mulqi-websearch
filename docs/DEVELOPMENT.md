@@ -25,6 +25,7 @@ test/charset.test.mjs    header/meta precedence, legacy decoding, misdeclared UT
 test/fetch-metrics.test.mjs archive/charset counters and their search_stats surface
 test/health-state.test.mjs  state-path rules, atomic round trip, coalesced saves, restart persistence
 test/retry-after.test.mjs   Retry-After parsing, cooldown hints, SearXNG instance windows
+test/key-pools.test.mjs       key-pool rotation, per-key cooldowns, position-only persistence
 cordis.patch.yml         bundle patch
 docs/                    this documentation
 README.md                overview and navigation
@@ -51,7 +52,7 @@ node --check lib/backends.js lib/scheduler.js lib/index.js
 node --test test/regression.test.mjs
 ```
 
-At v1.7.0 (2026-12-12) the suite reports 210 tests across 14 files (regression 65, warp 18, wave-c 16, archive 15, charset 15, wave-b 14, proxy 14, perf-cache 13, health-state 10, retry-after 7, egress 7, foundation 7, engines 5, fetch-metrics 4), 0 failures, in about 11 seconds. The wall time is dominated by `test/proxy.test.mjs` (its stall-guard and cooldown fixtures); the other nine files finish in under 3 seconds combined.
+At v1.7.0 (2026-12-12) the suite reports 216 tests across 15 files (regression 65, warp 18, wave-c 16, archive 15, charset 15, wave-b 14, proxy 14, perf-cache 13, health-state 10, key-pools 6, retry-after 7, egress 7, foundation 7, engines 5, fetch-metrics 4), 0 failures, in about 11 seconds. The wall time is dominated by `test/proxy.test.mjs` (its stall-guard and cooldown fixtures); the other nine files finish in under 3 seconds combined.
 
 ## What the tests lock
 

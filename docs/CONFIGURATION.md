@@ -273,6 +273,8 @@ The launch environment has three layers in trust order: inherited process enviro
 
 A key-gated engine without a key is skipped locally: no network call, no cooldown. `free_search_test` reports it as `<NAME> is not configured`.
 
+A key value may be a **pool**: a comma-separated list or a JSON array (`TAVILY_API_KEY=k1,k2`, or `TAVILY_API_KEY: ["k1","k2"]` in `config.keys`). The engine rotates one key per attempt, and a key the API just refused is skipped for its own cooldown — 30 minutes for a quota 429, an hour for a 401/403 auth refusal, or the server's `Retry-After` when one is sent. While the whole pool is cooling the soonest-recovering key is re-proven, so a key that comes back is noticed at once. Refusals persist across restarts as **key positions, never as values**: the state file stays credential-free. A single key is a pool of one — no rotation, no bookkeeping.
+
 ## Time range parsing
 
 `parseTimeRange()` from `dsh-free-search` accepts:
