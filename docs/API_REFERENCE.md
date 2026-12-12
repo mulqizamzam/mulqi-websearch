@@ -182,7 +182,11 @@ Output also carries `egress`, the path a request takes right now:
 | `guardMs` | The guard bounding one request on that egress |
 | `reason` | Why a WARP endpoint is absent (WARP owner only; empty when direct) |
 
-Credentials in a proxy URL (`http://user:pass@host`) never appear in the result. `free_search_test` reports the same `egress` block plus `suspicious`, `blocked[]`, and `advice`.
+`search_stats` adds `searxngInstances[]` (`base`, `coolingMs`) to `egress`: public SearXNG instances are third-party and refuse often, and their cooldown was previously invisible. It is also the block that reports `suspicious` and, on `free_search_test`, `blocked[]` plus `advice`.
+
+Each `health[]` row carries `lastRetryAfterMs`: non-zero only when the engine refused with a `Retry-After` header, in which case that value — not the backoff curve — produced `coolingMs`.
+
+Credentials in a proxy URL (`http://user:pass@host`) never appear in the result.
 
 Metrics are process-local and bounded: rolling latency samples are capped at 200 values, and `lastError` is redacted and capped at 200 characters. Cache counters are global to the search cache; engine/totals counters are recorded on the `advanced_search` path.
 

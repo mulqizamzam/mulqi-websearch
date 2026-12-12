@@ -32,7 +32,7 @@ The `ctx.web` seam itself has only two config keys:
 | `engineHealthStatePath` | string | unset | Explicit state-file path; overrides the `$DSH_HOME` location |
 | `engineHealthSaveIntervalMs` | number | 5000 | Coalescing window for saving engine health; `0` writes only when the plugin unloads, values clamp to <= 600000 |
 | `searchCacheTtlMs` | number | 60000 | In-memory TTL for successful search outcomes; `0` disables the cache, values clamp to <= 600000 |
-| `blockedCooldownBaseMs` | number | 1800000 | Quarantine for an engine that refused the egress (anti-bot/403/429); doubles per consecutive refusal |
+| `blockedCooldownBaseMs` | number | 1800000 | Quarantine for an engine that refused the egress (anti-bot/403/429); doubles per consecutive refusal. An engine that sends `Retry-After` overrides this in both directions, clamped to 5s..`blockedCooldownMaxMs` |
 | `blockedCooldownMaxMs` | number | 21600000 | Quarantine ceiling for refused engines |
 | `suspicionWindowMs` | number | 600000 | Window in which scraper refusals count towards egress suspicion |
 | `suspicionThreshold` | number | 2 | Scrapers refused inside the window that mark the egress suspicious |

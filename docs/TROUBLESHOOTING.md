@@ -221,6 +221,10 @@ A tool result contained `undefined` or a non-finite number. `clean()` in `lib/in
 
 The direct request failed - non-2xx status, empty body, or a network error - so `mulqi-fetch` replayed the closest Wayback Machine capture and served that instead. `archiveUrl` names the capture and `archivedAt` its date, and `url` is still the URL you asked for. If the direct failure matters more than the content (for example you are auditing a 404), set `fetchArchiveFallback: false`. Policy refusals (`FETCH_*`) never reach the archive, and a capture older than the page you expected is exactly what the archive has: check `archivedAt` before trusting numbers or prices from it.
 
+## A quota engine came back sooner (or later) than the cooldown says
+
+That is `Retry-After` working. A 429 or 503 that names its own retry time is honoured instead of the backoff curve: a quota API that answers `Retry-After: 60` is usable again in a minute rather than after the 30-minute anti-bot quarantine, and one that answers `Retry-After: 3600` is not hammered after thirty minutes. The hint is clamped to 5s..`blockedCooldownMaxMs`, so a hostile or broken header cannot bench an engine for days. `search_stats` shows the value in `health[].lastRetryAfterMs`.
+
 ## An engine is already cooling right after a restart
 
 That is persisted health working: the plugin saved the cooldown when it unloaded and restored it at load, so an engine that refused the egress twenty minutes ago is not retried immediately. Entries only survive while they are still valid - an expired cooldown is dropped at load, and an entry for an engine that no longer exists is ignored. To start clean, delete `$DSH_HOME/state/mulqi-websearch-health.json` or set `persistEngineHealth: false`. Saves are coalesced into one write per 5s, so the file can trail the in-memory state by a few seconds; `engineHealthSaveIntervalMs: 0` restores unload-only writes.
