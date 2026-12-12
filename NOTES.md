@@ -708,3 +708,35 @@ ronde). Suite 127 → 128 tes (cache menyimpan hasil ter-cap), verify hijau.
    5 test baru.
 
 Suite: 182 -> 194 test, 0 gagal; bench gate hijau di setiap siklus.
+
+## Tiga siklus lanjutan (2026-12-12, 11:10-11:25)
+
+1. **Health bertahan crash** (`2df0f8d`). Siklus sebelumnya hanya menulis saat
+   unload, jadi `kill -9` menghapus seluruh file dan engine yang diblokir
+   ditemukan ulang. `createHealthPersister` menggabungkan perubahan ke satu
+   tulisan per jendela (default 5s), timer `unref` agar tidak menahan proses,
+   `dispose()` men-flush. `scheduler.onHealthChange` hanya menyala saat ada
+   transisi nyata. Config `engineHealthSaveIntervalMs` (0 = hanya unload).
+   5 test baru.
+2. **Retry-After menentukan cooldown** (`06aea4e`). Dua kurva tetap (30 menit
+   untuk blokir, 30 detik berlipat untuk transient) salah di dua arah: API
+   kuota yang menjawab `Retry-After: 60` diparkir 30 menit, yang meminta satu
+   jam dipukul lagi setelah 30 menit. `parseRetryAfterMs` (detik atau
+   HTTP-date, dibatasi 1 hari); TinyFish/Firecrawl/Monid melampirkan header ke
+   error; scheduler memakai hint, di-clamp 5s..maksimum. Instance SearXNG juga
+   memakai Retry-After sendiri (30s..1j) alih-alih 10 menit tetap.
+   `search_stats.health[].lastRetryAfterMs` + `egress.searxngInstances`.
+   7 test baru.
+3. **Negative cache arsip** (`61120a0`). Setiap fetch halaman tanpa capture
+   membayar lookup availability API lagi (~1.2s). Cache miss berbatas 100
+   entri dan kedaluwarsa 10 menit; rescue tidak pernah di-cache dan gangguan
+   arsip bukan miss. Config `fetchArchiveMissTtlMs` (0 = selalu tanya).
+   Sekalian memperbaiki bug hitungan yang sudah ada: jalur 'tanpa capture'
+   `return` sebelum `finally` yang mencatat, jadi `misses` tidak pernah naik.
+   4 test baru.
+
+Bukti live: fetch `https://example.com/mulqi-dead-page-<ts>` 404 = 1336ms
+(lookup arsip ikut jalan), fetch kedua 404 = 39ms dengan `lookups: 1`,
+`misses: 1`, `suppressed: 1`.
+
+Suite: 210 test / 14 file, 0 gagal; bench gate hijau.
