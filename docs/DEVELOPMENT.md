@@ -20,7 +20,7 @@ test/egress.test.mjs     failure taxonomy, block quarantine, tier ordering
 test/foundation.test.mjs cache normalization, canonical dedupe, cache stats, metrics
 test/wave-b.test.mjs     domain diversity, HTML distill, fetch cache, stale-if-error
 test/wave-c.test.mjs     fetch_many, search_many, search_then_read
-test/archive.test.mjs    Wayback fallback: pure helpers + offline replay path
+test/archive.test.mjs    Wayback fallback: helpers, offline replay path, miss cache
 test/charset.test.mjs    header/meta precedence, legacy decoding, misdeclared UTF-8, caps
 test/fetch-metrics.test.mjs archive/charset counters and their search_stats surface
 test/health-state.test.mjs  state-path rules, atomic round trip, coalesced saves, restart persistence
@@ -51,7 +51,7 @@ node --check lib/backends.js lib/scheduler.js lib/index.js
 node --test test/regression.test.mjs
 ```
 
-At v1.7.0 (2026-12-12) the suite reports 206 tests across 14 files (regression 65, warp 18, wave-c 16, charset 15, wave-b 14, proxy 14, perf-cache 13, archive 11, health-state 10, retry-after 7, egress 7, foundation 7, engines 5, fetch-metrics 4), 0 failures, in about 11 seconds. The wall time is dominated by `test/proxy.test.mjs` (its stall-guard and cooldown fixtures); the other nine files finish in under 3 seconds combined.
+At v1.7.0 (2026-12-12) the suite reports 210 tests across 14 files (regression 65, warp 18, wave-c 16, archive 15, charset 15, wave-b 14, proxy 14, perf-cache 13, health-state 10, retry-after 7, egress 7, foundation 7, engines 5, fetch-metrics 4), 0 failures, in about 11 seconds. The wall time is dominated by `test/proxy.test.mjs` (its stall-guard and cooldown fixtures); the other nine files finish in under 3 seconds combined.
 
 ## What the tests lock
 

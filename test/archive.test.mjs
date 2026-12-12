@@ -8,6 +8,7 @@ import test from 'node:test'
 import {
   archiveLookupUrl,
   archiveRawUrl,
+  createArchiveMissCache,
   formatArchiveTimestamp,
   pickArchivedSnapshot,
 } from '../lib/archive.js'
@@ -263,5 +264,87 @@ test('search_then_read marks a page that came from the archive', async () => {
     } finally {
       RoundRobinScheduler.prototype.search = original
     }
+  })
+})
+test('the archive miss cache is bounded, expiring, and off when asked', () => {
+  const cache = createArchiveMissCache({ ttlMs: 1000, maxEntries: 2 })
+  const now = 1_000_000
+  assert.equal(cache.has('https://a.example/', now), false)
+  assert.equal(cache.add('https://a.example/', now), true)
+  assert.equal(cache.has('https://a.example/', now + 500), true)
+  assert.equal(cache.has('https://a.example/', now + 1000), false, 'an expired row is not a hit')
+  assert.equal(cache.add('', now), false)
+  assert.equal(cache.add('https://b.example/', now), true)
+  assert.equal(cache.add('https://c.example/', now), true)
+  assert.equal(cache.size(), 2, 'the map is bounded')
+  assert.equal(cache.add('https://d.example/', now), true)
+  assert.equal(cache.size(), 2)
+  assert.equal(cache.has('https://b.example/', now), false, 'the oldest row was evicted')
+  assert.equal(cache.has('https://d.example/', now), true)
+  cache.clear()
+  assert.equal(cache.size(), 0)
+})
+
+test('a known-dead page asks the archive once', async () => {
+  await withArchiveServer(function () { return { archived_snapshots: {} } }, async ({ port, base, state }) => {
+    const mod = await loadPlugin()
+    const { ctx, registered } = fakeContext()
+    mod.apply(ctx, {
+      networkPolicy: { allowPrivateHosts: true },
+      searchCacheTtlMs: 0,
+      fetchCacheTtlMs: 0,
+      fetchArchiveEndpoint: base + '/available',
+    })
+    const fetchProvider = registered.fetch[0]
+    const target = 'http://127.0.0.1:' + port + '/dead'
+    const first = await fetchProvider.fetch({ url: target }, undefined)
+    assert.equal(first.statusCode, 404)
+    const second = await fetchProvider.fetch({ url: target }, undefined)
+    assert.equal(second.statusCode, 404, 'the caller still gets the real status')
+    assert.equal(state.lookups, 1, 'the second fetch must not ask again')
+    const stats = await registered.tools.find((tool) => tool.name === 'search_stats').execute({}, { signal: undefined })
+    assert.equal(stats.fetchPath.archive.lookups, 1)
+    assert.equal(stats.fetchPath.archive.misses, 1)
+    assert.equal(stats.fetchPath.archive.suppressed, 1)
+    assert.equal(stats.fetchPath.archive.hitRate, 0)
+  })
+})
+
+test('fetchArchiveMissTtlMs: 0 keeps every lookup', async () => {
+  await withArchiveServer(function () { return { archived_snapshots: {} } }, async ({ port, base, state }) => {
+    const mod = await loadPlugin()
+    const { ctx, registered } = fakeContext()
+    mod.apply(ctx, {
+      networkPolicy: { allowPrivateHosts: true },
+      searchCacheTtlMs: 0,
+      fetchCacheTtlMs: 0,
+      fetchArchiveMissTtlMs: 0,
+      fetchArchiveEndpoint: base + '/available',
+    })
+    const fetchProvider = registered.fetch[0]
+    const target = 'http://127.0.0.1:' + port + '/dead'
+    await fetchProvider.fetch({ url: target }, undefined)
+    await fetchProvider.fetch({ url: target }, undefined)
+    assert.equal(state.lookups, 2)
+  })
+})
+
+test('a rescue is never remembered as a miss', async () => {
+  await withArchiveServer(capturePayload, async ({ port, base, state }) => {
+    const mod = await loadPlugin()
+    const { ctx, registered } = fakeContext()
+    mod.apply(ctx, {
+      networkPolicy: { allowPrivateHosts: true },
+      searchCacheTtlMs: 0,
+      fetchCacheTtlMs: 0,
+      fetchArchiveEndpoint: base + '/available',
+    })
+    const fetchProvider = registered.fetch[0]
+    const target = 'http://127.0.0.1:' + port + '/dead'
+    const first = await fetchProvider.fetch({ url: target }, undefined)
+    assert.equal(first.archived, true)
+    const second = await fetchProvider.fetch({ url: target }, undefined)
+    assert.equal(second.archived, true)
+    assert.equal(state.lookups, 2, 'a page with a capture keeps being served from it')
   })
 })

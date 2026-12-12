@@ -221,6 +221,10 @@ A tool result contained `undefined` or a non-finite number. `clean()` in `lib/in
 
 The direct request failed - non-2xx status, empty body, or a network error - so `mulqi-fetch` replayed the closest Wayback Machine capture and served that instead. `archiveUrl` names the capture and `archivedAt` its date, and `url` is still the URL you asked for. If the direct failure matters more than the content (for example you are auditing a 404), set `fetchArchiveFallback: false`. Policy refusals (`FETCH_*`) never reach the archive, and a capture older than the page you expected is exactly what the archive has: check `archivedAt` before trusting numbers or prices from it.
 
+## A page with no archive capture is not re-checked immediately
+
+That is the negative cache (`fetchArchiveMissTtlMs`, 10 minutes by default). The caller still receives the real response — a 404 stays a 404 — but the availability API is not asked again about a page it just answered "no capture" for. Waited long enough for a capture to appear? The entry expires, or set `fetchArchiveMissTtlMs: 0` to always ask.
+
 ## A quota engine came back sooner (or later) than the cooldown says
 
 That is `Retry-After` working. A 429 or 503 that names its own retry time is honoured instead of the backoff curve: a quota API that answers `Retry-After: 60` is usable again in a minute rather than after the 30-minute anti-bot quarantine, and one that answers `Retry-After: 3600` is not hammered after thirty minutes. The hint is clamped to 5s..`blockedCooldownMaxMs`, so a hostile or broken header cannot bench an engine for days. `search_stats` shows the value in `health[].lastRetryAfterMs`.
