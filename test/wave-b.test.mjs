@@ -71,6 +71,14 @@ test('distillHtml removes noise, keeps text, and decodes common entities', async
   assert.equal(text.includes('{'), false)
 })
 
+test('distillHtml no-tag fast path still decodes entities and collapses whitespace', async () => {
+  assert.equal(distillHtml('plain text'), 'plain text')
+  assert.equal(distillHtml('a &amp; b&nbsp;c'), 'a & b c')
+  assert.equal(distillHtml('&lt;html&gt; &quot;x&quot; &#39;y&#39;'), '<html> "x" \'y\'')
+  assert.equal(distillHtml('a\n\n\n\nb\t\tc'), 'a\n\nb c')
+  assert.equal(distillHtml(''), '')
+})
+
 test('fetch provider distills HTML and marks the result', async () => {
   const { server, port } = await startServer((request, response) => {
     response.setHeader('content-type', 'text/html')

@@ -264,6 +264,8 @@ async function main() {
 
   metrics['io.fetch200kb'] = { medianMs: await benchIo(), runs: 20 }
   metrics['distill.html'] = { medianMs: await timed(() => distillHtml(ddgPage), 20), pageBytes: ddgPage.length, runs: 20 }
+  const plainBody = 'lorem ipsum dolor sit amet\n'.repeat(20000)
+  metrics['distill.plain'] = { medianMs: await timed(() => distillHtml(plainBody), 20), pageBytes: plainBody.length, runs: 20 }
   if (metrics['distill.html'].medianMs > 10) {
     notes.push('DISTILL SLOW: median ' + metrics['distill.html'].medianMs.toFixed(3) + ' ms exceeds the 10 ms stop rule')
     if (CHECK) process.exitCode = 1

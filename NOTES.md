@@ -761,3 +761,28 @@ Suite: 210 test / 14 file, 0 gagal; bench gate hijau.
    kini milik apply, bukan modul. 5 test baru.
 
 Suite: 216 -> 221 test / 16 file, 0 gagal; bench gate hijau (exit 0).
+## Siklus distilasi markup (2026-12-13)
+
+**distillHtml: 18 pindai regex menjadi 13 + jalan cepat tubuh polos.**
+Pindai blok noise (script/style/noscript/template/svg/komentar) tetap
+terpisah: gabungan satu-alternatif terbukti mengubah hasil di blok
+malformed bertumpang-tindih (mis. `<!-- <script> a --> </script>` dan
+`<style> a <script> b </style> c </script>` — region yang dihapus beda).
+Ganti: (1) br + blok-close satu pindai (marker start `</` vs `<b` tidak
+saling menutupi, penggantian konstan `\n`, byte-identik dengan pasangan
+sekuensial); (2) entitas 6 pindai jadi 2 — `&nbsp;|&amp;` lalu
+`&lt;|&gt;|&quot;|&#39;`; pemisahan menjaga `&` hasil pindai 1 tetap
+terlihat pindai 2, persis perilaku sekuensial amp-lalu-lt (double-decode
+`&amp;lt;` tetap jadi `<`); (3) tubuh tanpa `<` lewati semua pindai
+markup, tanpa `&` lewati pindai entitas (tubuh JSON/teks polos dulu
+membayar 11 pindai tanpa-match).
+Bukti: korpus differential 15 kasus lama-vs-baru byte-identik (fuzz
+20k token dari 30 fragmen markup/entitas, kasus nested/overlap/cross,
+entitas ganda, halaman ddg 872KB dan 14.5MB); suite 222/222; bench
+equivalence gate hijau.
+Ukur (median 20, node v24.22.3): distill.html fixture 853KB
+5.733 → 4.059 ms; teks polos 527KB 13.83 → 5.80 ms (2.4x); JSON 200KB
+1.07 → 0.10 ms (10.5x). Bench +1 metrik `distill.plain`; stop-rule
+10 ms tetap jauh di atas. 1 test baru (fast-path tanpa tag).
+
+Suite: 221 -> 222 test / 16 file, 0 gagal; bench gate hijau (exit 0).
