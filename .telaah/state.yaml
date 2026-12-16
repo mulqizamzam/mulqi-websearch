@@ -1,10 +1,10 @@
 # .telaah persistent state — mulqi-websearch
 objective: continuous autonomous improvement of the mulqi-websearch DSH plugin (v1.7.0 line)
-updated: 2026-12-16T23:38+07:00
+updated: 2026-12-17T00:05+07:00
 
-repo: {remote: mulqizamzam/mulqi-websearch, branch: evolution/auto, head: dff4b24, base: main@6aabafa, tag: pre-evolution}
-suite: {tests: 223, files: 16, failures: 0, gate: 'node bench/bench.mjs --check (exit 0; DISTILL SLOW warning is advisory)'}
-timeline: {tree: tree-dd12575a12209c97, objective: '20-iter evolution mulqi-websearch', progress: '8/20 done'}
+repo: {remote: mulqizamzam/mulqi-websearch, branch: evolution/auto, head: e0eb52b, base: main@6aabafa, tag: pre-evolution}
+suite: {tests: 230, files: 16, failures: 0, gate: 'node bench/bench.mjs --check (exit 0; DISTILL SLOW warning is advisory)'}
+timeline: {tree: tree-dd12575a12209c97, objective: '20-iter evolution mulqi-websearch', progress: '20/20 done'}
 
 shipped_this_session:
   - 521c1a9 wayback archive fallback on failed fetch
@@ -28,6 +28,18 @@ shipped_this_session:
   - 46a64f2 evolve(5/20) DEVELOPMENT.md suite counts -> 223
   - 1224e43 evolve(6/20) README test count -> 223 / ~12s
   - dff4b24 evolve(7/20) API_REFERENCE bounds + fetchCache.hitRate synced
+  - 48f970d evolve(8/20) .telaah state refresh (head, suite, shipped, tree)
+  - 9ae0dd1 evolve(9/20) buildRequest rejects unknown engine ids with invalid engine: <id>
+  - 788dd0c evolve(10/20) timeRangeIgnored flag when a forced engine cannot honor timeRange
+  - d45a2c1 evolve(11/20) recursive envelope cap (nested strings 1000 / arrays 50)
+  - 2d5df79 evolve(12/20) API_REFERENCE provider maxResults row now matches pass-through behavior
+  - bfaaca3 evolve(13/20) search_then_read forwards timeRangeIgnored
+  - 5ded242 evolve(14/20) renderers print the time-window-ignored marker
+  - 1ba68b9 evolve(15/20) ARCHITECTURE health persistence claims corrected
+  - 5d0e963 evolve(16/20) docs cite symbols instead of stale file:line numbers
+  - faa4de7 evolve(17/20) positiveLimit rejects fractional limits (2.5 -> error)
+  - 1bd2001 evolve(18/20) fetch_many concurrency validated as a positive integer
+  - e0eb52b evolve(19/20) DEVELOPMENT.md + README.md suite counts -> 230
 
 live_evidence:
   - health file written by the running DSH at 05:05 (rows:[]); search_stats.engineHealth.saveIntervalMs=5000
@@ -38,7 +50,8 @@ deferred_candidates:
   - statistical charset detection for pages declaring no charset
   - 198.18.0.0/15 net-policy block: risky, Clash/mihomo fake-IP uses this range — needs config opt-out first
   - optional tools: mulqi_cache, mulqi_diagnose, mulqi_keys
-  - buildRequest unknown engine silent-ignore (tool schemas already enum-guard it; library-surface hardening only)
+  - free_search_test silently drops unknown engine ids on a direct library call (tool schema enum guards the framework path; same class as the fixed buildRequest case)
+  - read_page focus query longer than 1000 chars is silently sliced instead of rejected (low impact)
 
 constraints:
   - zero new runtime dependencies (undici only)

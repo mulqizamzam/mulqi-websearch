@@ -281,3 +281,16 @@ net-policy block (Clash/mihomo fake-IP range — needs opt-out design,
 - Status: DONE
 - Follow-up: `.telaah/state.yaml` still shows head dff4b24, progress 8/20, suite 223 and a shipped list ending at evolve 7 — next iteration refreshes that record.
 - Candidate rejected this round: none.
+
+## Iteration 20 — .telaah state record refreshed to the final evolution state
+- Feature/Change: `.telaah/state.yaml` now records `updated: 2026-12-17T00:05+07:00`, `head: e0eb52b` (the commit before this record's commit), suite 230/16/0, timeline progress 20/20, shipped_this_session extended with evolve 8–19, and deferred_candidates updated: the fixed `buildRequest` unknown-engine item is removed and two remaining low-priority library-surface items are recorded (`free_search_test` unknown engine ids silently dropped on direct call; `read_page` focus query silently sliced at 1000 chars).
+- Rationale: the record still pointed at head `dff4b24` and progress `8/20`, and listed an already-fixed candidate as deferred — future sessions reading it would act on stale state.
+- Files touched: .telaah/state.yaml, EVOLUTION_LOG.md
+- Approach: hand-updated against `git log --oneline -14` and the measured suite output.
+- Verification:
+  - test: PASS — 230/230
+  - lint: PASS — `npm run check`
+  - build/typecheck: N/A; `node bench/bench.mjs --check` PASS
+- Status: DONE
+- Follow-up: none.
+- Candidate rejected this round: none.
