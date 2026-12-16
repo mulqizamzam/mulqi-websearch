@@ -195,7 +195,7 @@ Metrics are process-local and bounded: rolling latency samples are capped at 200
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
 | `urls` | string[] | yes | 1–10 http(s) URLs |
-| `concurrency` | number | no | Default 3, max 5 |
+| `concurrency` | number | no | Default 3, max 5; must be a positive integer (a fractional or non-positive value is rejected with `concurrency must be a positive number`, and a value above 5 is clamped) |
 
 Output: `ok`, `total`, `succeeded`, `failed`, and `results[]` with `inputUrl`, `url`, `ok`, optional `statusCode`, optional `body`, optional `truncated`, optional `distilled` / `distillSkipped`, optional `archived` / `archivedAt` / `archiveUrl`, optional `charset` / `charsetRejected`, and optional `error`. Item `ok` is true only for 2xx responses (an archived replay that returns 2xx counts as success, with `archived: true`). Duplicate canonical URLs are fetched once.
 
@@ -236,7 +236,7 @@ Errors thrown by `RoundRobinScheduler.search()` carry a `code` property:
 | `MULQI_ALL_BACKENDS_FAILED` | Every attempted engine threw (at least one on its own merit, not merely a budget-capped timeout). Each `attempts[]` entry carries `backend`, `ok`, `ms`, `error`, `blocked`, `budgetLimited`, and `timedOut` |
 | `MULQI_EGRESS_UNREACHABLE` | The configured `proxies` endpoint refused or could not complete a connection. The fetch path reports it instead of falling back to the modsearch CLI, which is a separate process and is not routed by `proxies` — a silent direct retry would bypass the operator's egress and hide the cause |
 
-Additional thrown messages: `invalid timeRange: <value>` (including impossible dates such as `2026-02-30`), `query is required`, `result limit must be a positive number`, `platform must be one of: ...`, `read_page needs an http(s) url`, `x_search needs a non-empty query`, `unsupported URL scheme: <scheme>`, `modsearch CLI not configured: set modsearchCli or MODSEARCH_CLI`, `modsearch ... produced no JSON: ...`, `modsearch ... output exceeded 1000000 chars`, `mulqi-fetch could not retrieve <url> - <failures>`, `<label> timed out after <ms>ms`, and the fatal `FETCH_*` codes (`FETCH_SCHEME_DENIED`, `FETCH_HOST_DENIED`, `FETCH_PORT_DENIED`, `FETCH_DNS_FAILED`, `FETCH_REDIRECT_DENIED`, `FETCH_REDIRECT_LOOP`). CLI-derived fragments pass through `redactSecrets()`: values from `config.keys`, the eight recognized env keys, and `Bearer <token>` patterns become `[redacted]`.
+Additional thrown messages: `invalid timeRange: <value>` (including impossible dates such as `2026-02-30`), `query is required`, `result limit must be a positive number`, `concurrency must be a positive number`, `platform must be one of: ...`, `read_page needs an http(s) url`, `x_search needs a non-empty query`, `unsupported URL scheme: <scheme>`, `modsearch CLI not configured: set modsearchCli or MODSEARCH_CLI`, `modsearch ... produced no JSON: ...`, `modsearch ... output exceeded 1000000 chars`, `mulqi-fetch could not retrieve <url> - <failures>`, `<label> timed out after <ms>ms`, and the fatal `FETCH_*` codes (`FETCH_SCHEME_DENIED`, `FETCH_HOST_DENIED`, `FETCH_PORT_DENIED`, `FETCH_DNS_FAILED`, `FETCH_REDIRECT_DENIED`, `FETCH_REDIRECT_LOOP`). CLI-derived fragments pass through `redactSecrets()`: values from `config.keys`, the eight recognized env keys, and `Bearer <token>` patterns become `[redacted]`.
 
 ## Platform ids
 

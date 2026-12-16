@@ -255,3 +255,16 @@ net-policy block (Clash/mihomo fake-IP range — needs opt-out design,
 - Status: DONE
 - Follow-up: `fetch_many` `concurrency` still floors a fractional value via its own Math.floor (schema min1 max5) — not part of this change; candidate.
 - Candidate rejected this round: none.
+
+## Iteration 18 — fetch_many concurrency rejects fractional/non-positive values
+- Feature/Change: `fetchManyInternal()` now validates `concurrency` as a positive integer (undefined/null still falls back to 3, values above 5 still clamp to 5) and throws `concurrency must be a positive number` instead of silently flooring 2.5 -> 2 or treating 0/-1 as the default. Docs `API_REFERENCE` row + thrown-messages list updated.
+- Rationale: same class as iteration 17 — the schema says 1–5 but accepts a fraction (type `number`), and the runtime call `Math.floor` made `concurrency: 2.5` mean 2 without telling anyone. Direct library calls could pass 0 and silently get 3.
+- Files touched: lib/index.js, test/wave-c.test.mjs, docs/API_REFERENCE.md, EVOLUTION_LOG.md
+- Approach: validate `requestedConcurrency` before computing `workerCount`, drop the Math.floor; new wave-c test rejects 2.5, 0, -1, 'two' before any fetch.
+- Verification:
+  - test: PASS — 230/230 (+1 new)
+  - lint: PASS — `npm run check`
+  - build/typecheck: N/A; `node bench/bench.mjs --check` PASS
+- Status: DONE
+- Follow-up: none.
+- Candidate rejected this round: none.

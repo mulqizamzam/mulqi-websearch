@@ -100,6 +100,19 @@ test('fetch_many respects its concurrency cap', async () => {
   }
 })
 
+test('fetch_many rejects fractional or non-positive concurrency before fetching', async () => {
+  const mod = await loadPlugin()
+  const { ctx, registered } = fakeContext()
+  mod.apply(ctx, { fetchCacheTtlMs: 0 })
+  const fetchMany = registered.tools.find((tool) => tool.name === 'fetch_many')
+  for (const concurrency of [2.5, 0, -1, 'two']) {
+    await assert.rejects(
+      () => fetchMany.execute({ urls: ['http://127.0.0.1:1/never'], concurrency }, { signal: undefined }),
+      /concurrency must be a positive number/,
+    )
+  }
+})
+
 test('fetch_many continues after a partial failure', async () => {
   const { server, port } = await startServer((request, response) => {
     if (request.url === '/bad') { response.statusCode = 500; response.end('bad'); return }
