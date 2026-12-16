@@ -46,4 +46,16 @@ net-policy block (Clash/mihomo fake-IP range — needs opt-out design,
 - Follow-up: API_REFERENCE.md line 149 still says x_search "Default 8" without the 1–100 clamp — folded into C9.
 - Candidate rejected this round: C3 (buildRequest silent engine-ignore) — the tool schemas already carry `enum: BACKEND_IDS`, so the silent ignore is reachable only from library use; low urgency, kept in pool.
 
-(One entry appended per iteration, format below.)
+## Iteration 2 — fetchCache.hitRate in search_stats
+- Feature/Change: `search_stats.fetchCache` now reports `hitRate` (hits / (hits+misses), 0 when no traffic), symmetric with `search_stats.cache.hitRate` which existed since the search cache.
+- Rationale: operators could read search-cache effectiveness directly but had to do the arithmetic for the fetch cache; the asymmetry was an observability gap, not a design choice.
+- Files touched: lib/index.js, test/wave-b.test.mjs, EVOLUTION_LOG.md
+- Approach: added `fetchTotals` next to `searchTotals` and the `hitRate` field to the `fetchCache` object; extended the existing canonical-URL fetch-cache test (1 hit / 1 miss) to assert `hitRate === 0.5`.
+- Verification:
+  - test: PASS — 223/223
+  - lint: PASS — `npm run check`
+  - build/typecheck: N/A; `node bench/bench.mjs --check` PASS
+- Status: DONE
+- Follow-up: none.
+- Candidate rejected this round: C2 (free_search_test silent unknown-engine drop) — the tool schema already declares `items: { enum: BACKEND_IDS }`, so unknown ids are rejected at validation; the filter is defense-in-depth only. C3 (buildRequest silent engine-ignore) is the same story. Both remain in the pool for library-surface hardening, low urgency.
+

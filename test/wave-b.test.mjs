@@ -159,6 +159,7 @@ test('fetch cache serves repeated canonical URLs from memory', async () => {
     assert.equal(stats.fetchCache.enabled, true)
     assert.equal(stats.fetchCache.hits, 1)
     assert.equal(stats.fetchCache.misses, 1)
+    assert.equal(stats.fetchCache.hitRate, 0.5, 'fetchCache must expose a hitRate like the search cache')
   } finally {
     await new Promise((resolve) => server.close(resolve))
   }
