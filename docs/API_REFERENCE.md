@@ -120,7 +120,7 @@ All nine tools declare `timeoutMs: 120000`, `isConcurrencySafe: true`, and `outp
 | `timeRange` | string | no | `day`/`week`/`month`/`year`, `12h`/`3d`/`2mo`/`1y`, or `YYYY-MM-DD`; invalid rejected |
 | `engine` | string | no | Enum of all 15 backend ids; an unknown id is rejected with `invalid engine: <id>` |
 
-Output: `ok`, `backend`, `content?`, `sources[]`, `truncated`, `attempts[]`, and optional `stale` + `staleAgeMs` when the answer was recovered from the stale window after a total search failure. Failed attempts include `backend`, `ok: false`, `ms`, `error`, and `budgetLimited` when the engine was cut short by the scheduler's wall budget; empty attempts add `empty: true`. A `budgetLimited` timeout does not start a cooldown.
+Output: `ok`, `backend`, `content?`, `sources[]`, `truncated`, `attempts[]`, optional `timeRangeIgnored: true` when `engine` was forced to a backend that cannot honor the requested `timeRange` (the window was dropped; in ring mode this is best-effort and not flagged), and optional `stale` + `staleAgeMs` when the answer was recovered from the stale window after a total search failure. Failed attempts include `backend`, `ok: false`, `ms`, `error`, and `budgetLimited` when the engine was cut short by the scheduler's wall budget; empty attempts add `empty: true`. A `budgetLimited` timeout does not start a cooldown.
 
 ### `free_search_test`
 

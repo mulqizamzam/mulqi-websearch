@@ -150,3 +150,16 @@ net-policy block (Clash/mihomo fake-IP range — needs opt-out design,
 - Status: DONE
 - Follow-up: none.
 - Candidate rejected this round: none.
+
+## Iteration 10 — timeRangeIgnored flag on forced non-time engines
+- Feature/Change: `advanced_search` (and `search_many`/`search_then_read`, which share `runAdvancedSearchInternal`) now adds `timeRangeIgnored: true` to a successful result when the caller passed `timeRange` AND forced an `engine` whose backend descriptor lacks `time: true`. Ring mode is unchanged (documented best-effort, no flag); forcing a time-capable engine adds nothing.
+- Rationale: the scheduler's ring path is documented as "other engines are best effort", but an explicit `engine` pins the search to an engine that structurally ignores `ctx.timeParsed` — the caller received unwindowed results with no signal. Additive field, no existing key changed.
+- Files touched: lib/index.js, test/regression.test.mjs, docs/API_REFERENCE.md, EVOLUTION_LOG.md
+- Approach: module-level `TIME_CAPABLE_BACKEND_IDS` Set derived from `BACKENDS` (`time === true`); the flag is computed in the success branch of `runAdvancedSearchInternal` and spread only when true (so `clean()`/JSON output stays unchanged otherwise).
+- Verification:
+  - test: PASS — 225/225 (+1 new, covering forced-ignorant, forced-capable, unforced)
+  - lint: PASS — `npm run check`
+  - build/typecheck: N/A; `node bench/bench.mjs --check` PASS
+- Status: DONE
+- Follow-up: none.
+- Candidate rejected this round: none.

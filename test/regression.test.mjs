@@ -486,6 +486,38 @@ test('advanced_search rejects an unknown engine id before any network call', asy
   )
 })
 
+test('advanced_search flags timeRangeIgnored when a forced engine cannot honor the window', async () => {
+  const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
+  const original = RoundRobinScheduler.prototype.search
+  RoundRobinScheduler.prototype.search = async function (request) {
+    return {
+      result: { sources: [{ url: 'https://example.test/' }], truncated: false },
+      backend: request.engine || 'ddg',
+      attempts: [],
+    }
+  }
+  try {
+    const mod = await loadPlugin()
+    const { ctx, registered } = fakeContext()
+    mod.apply(ctx, {})
+    const advancedSearch = registered.tools.find((tool) => tool.name === 'advanced_search')
+    const forcedIgnorant = await advancedSearch.execute(
+      { query: 'x', engine: 'exa-mcp', timeRange: 'day' },
+      { signal: undefined },
+    )
+    assert.equal(forcedIgnorant.timeRangeIgnored, true, 'a forced time:false engine must flag the dropped window')
+    const forcedCapable = await advancedSearch.execute(
+      { query: 'x', engine: 'ddg', timeRange: 'day' },
+      { signal: undefined },
+    )
+    assert.equal(forcedCapable.timeRangeIgnored, undefined, 'a time:true engine honors the window')
+    const unforced = await advancedSearch.execute({ query: 'x', timeRange: 'day' }, { signal: undefined })
+    assert.equal(unforced.timeRangeIgnored, undefined, 'ring mode is documented best-effort, no flag')
+  } finally {
+    RoundRobinScheduler.prototype.search = original
+  }
+})
+
 test('advanced_search caps generated content at maxBodyChars', async () => {
   const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
   const original = RoundRobinScheduler.prototype.search
