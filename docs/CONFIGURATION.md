@@ -304,7 +304,7 @@ Refusals carry `FETCH_INVALID_URL`, `FETCH_SCHEME_DENIED`, `FETCH_HOST_DENIED`, 
 
 ## Modsearch CLI resolution
 
-`resolveModsearchCli()` (`lib/backends.js:52`) checks, in order:
+`resolveModsearchCli()` (`lib/backends.js`) checks, in order:
 
 1. `config.modsearchCli`
 2. `process.env.MODSEARCH_CLI`

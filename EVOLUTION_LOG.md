@@ -228,3 +228,17 @@ net-policy block (Clash/mihomo fake-IP range — needs opt-out design,
 - Status: DONE
 - Follow-up: ARCHITECTURE.md still carries ~19 stale `file:line` references (e.g. `lib/index.js:236` now points at a reader.read() line); next iteration replaces them with symbol names.
 - Candidate rejected this round: none.
+
+## Iteration 16 — replace stale file:line citations with symbol names
+- Feature/Change: every `lib/<file>.js:<line>` citation in docs (19 in ARCHITECTURE.md, 1 in CONFIGURATION.md) is gone; each now names the file plus the symbol/section that defines the value or behavior (`buildRequest()`, `RoundRobinScheduler.order()`, `SEARCH_BUDGET_MS`, `TOOL_TIMEOUT_MS`, `TEST_BUDGET_MS`/`TEST_TIMEOUT_MS`/`PROBE_CONCURRENCY`, `readCapped()`, `capString()`, `capEnvelopeArray()`, `MAX_CHILD_CHARS`, `runChild()`, `searxngSearch` walker, `classifySearxngResponse()`, `resolveModsearchCli()`).
+- Rationale: sampled citations were already wrong after months of edits (`lib/index.js:236` pointed at a `reader.read()` line, `lib/scheduler.js:163` at an attempt object) — a reader following them lands on unrelated code and loses trust in the table.
+- Files touched: docs/ARCHITECTURE.md, docs/CONFIGURATION.md, EVOLUTION_LOG.md
+- Approach: symbol-name citations are stable across both functions moving and line insertions; verified each named symbol exists with grep before replacing.
+- Verification:
+  - test: PASS — 228/228
+  - lint: PASS — `npm run check`
+  - build/typecheck: N/A; `node bench/bench.mjs --check` PASS
+  - grep confirms 0 remaining `lib/*.js:<line>` refs in docs
+- Status: DONE
+- Follow-up: none.
+- Candidate rejected this round: none.

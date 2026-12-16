@@ -42,15 +42,15 @@ Ten search engines are reused from `dsh-free-search`: `searchBing`, `searchDdgHt
 ## Search request lifecycle
 
 1. A tool call or a direct `ctx.web.search()` produces a request with `query`, optional `maxResults`, `timeRange`, `engine`.
-2. `buildRequest()` (`lib/index.js:236`) validates and trims `query`, clamps `maxResults` to 1–10, parses `timeRange` with `parseTimeRange()` and rejects an unparseable value with `invalid timeRange: <value>`, and accepts `engine` only when it is in `BACKEND_IDS`.
-3. `RoundRobinScheduler.order()` (`lib/scheduler.js:127`) builds the attempt queue:
+2. `buildRequest()` (`lib/index.js`) validates and trims `query`, clamps `maxResults` to 1–10, parses `timeRange` with `parseTimeRange()` and rejects an unparseable value with `invalid timeRange: <value>`, and accepts `engine` only when it is in `BACKEND_IDS`.
+3. `RoundRobinScheduler.order()` (`lib/scheduler.js`) builds the attempt queue:
    - filter out unusable backends — a backend with `key` needs a non-empty key string;
    - rotate the ring by `cursor++`;
    - split into healthy and cooling;
    - order healthy engines by cost tier — `free-api` (0) → `scraper` (1) → `paid` (2) → `bridge` (3) — rotating inside each tier with its own cursor; when the egress looks blocked (`isEgressSuspicious()`), every `scraper` drops behind all other tiers;
    - explicit `engine` first, else time-capable engines first when `timeRange` is set, else the tier order;
    - deduplicate by id and cut at `maxAttempts`.
-4. `RoundRobinScheduler.search()` (`lib/scheduler.js:163`) computes `deadline = Date.now() + searchBudgetMs`, then walks the queue. Each attempt is run through `withAbortTimeout()` with `min(backend.timeoutMs, remainingBudget)`.
+4. `RoundRobinScheduler.search()` (`lib/scheduler.js`) computes `deadline = Date.now() + searchBudgetMs`, then walks the queue. Each attempt is run through `withAbortTimeout()` with `min(backend.timeoutMs, remainingBudget)`.
 5. `normalizeResult()` filters sources to those with a non-empty `url` string, maps `url`/`title`/`snippet`/`publishedAt`, dedupes by `canonicalSourceUrl()`, and includes `content` only when it is a non-empty trimmed string. The public `url` is preserved; canonicalization only drives dedupe.
 6. A non-empty result marks the engine healthy and returns. An empty result is recorded as `empty: true`, does **not** start a cooldown, and the walk continues. A thrown error marks failure and starts cooldown, **except** when the attempt was cut short by the scheduler's remaining wall budget (`budgetLimited` and the `MULQI_TIMEOUT` code from `withAbortTimeout()`): that is a scheduler constraint, not an engine fault, so no cooldown is applied. The code — not the error message text — identifies the deadline, so an engine that reports its own "timed out after Nms" still enters cooldown.
 7. `capSources()` applies the `maxResults` bound to `sources[]`; `capString()` caps generated `content` to `maxBodyChars`. Either cut sets `truncated: true`. The provider returns `WebSearchResult`.
@@ -76,18 +76,18 @@ Wave 3 adds three workflow tools on top of the same paths: `fetch_many`, `search
 
 | Bound | Value | Where |
 |---|---|---|
-| Ring attempts per search | `maxAttempts`, default `min(backends.length, 6)` = 6 | `lib/scheduler.js:58` |
-| Whole search wall budget | `searchBudgetMs`, default 100000ms; plugin clamps configured values to <= 115000ms | `lib/scheduler.js:22,61`, `lib/index.js:231` |
-| Per-attempt timeout | `min(backend.timeoutMs, remaining budget)` | `lib/scheduler.js:190` |
-| Abort propagation | `withAbortTimeout()` aborts its internal `AbortController` on timeout or upstream abort | `lib/scheduler.js:35` |
-| Tool deadline | 120000ms declared on every tool | `lib/index.js:41,335` |
-| Probe run | `TEST_BUDGET_MS` 90000ms, per-engine `min(timeoutMs, 25000ms, remaining)`, 4 concurrent workers; `results[]` keeps ring order | `lib/index.js:43,47,387,402` |
-| Fetch deadline | `fetchTimeoutMs`, default 100000ms, clamped <= 115000ms | `lib/index.js:42,215` |
-| Fetch body | `maxBodyChars`, default 200000 chars, stream cut at cap | `lib/index.js:40,90` |
-| Search content / X summary | `maxBodyChars` via `capString()` | `lib/index.js:150` |
-| Envelope arrays | 50 items, 1000 chars per string field | `lib/index.js:179` |
-| CLI child output | 1000000 chars per stdout/stderr; kill on exceed | `lib/backends.js:45,66` |
-| CLI child lifetime | `SIGKILL` after 70000ms | `lib/backends.js:76` |
+| Ring attempts per search | `maxAttempts`, default `min(backends.length, 6)` = 6 | `lib/scheduler.js` (`RoundRobinScheduler` constructor option) |
+| Whole search wall budget | `searchBudgetMs`, default 100000ms; plugin clamps configured values to <= 115000ms | `lib/scheduler.js` (`SEARCH_BUDGET_MS`), `lib/index.js` (scheduler option) |
+| Per-attempt timeout | `min(backend.timeoutMs, remaining budget)` | `lib/scheduler.js` (`search()` loop) |
+| Abort propagation | `withAbortTimeout()` aborts its internal `AbortController` on timeout or upstream abort | `lib/scheduler.js` (`withAbortTimeout`) |
+| Tool deadline | 120000ms declared on every tool | `lib/index.js` (`TOOL_TIMEOUT_MS`) |
+| Probe run | `TEST_BUDGET_MS` 90000ms, per-engine `min(timeoutMs, 25000ms, remaining)`, 4 concurrent workers; `results[]` keeps ring order | `lib/index.js` (`TEST_BUDGET_MS`, `TEST_TIMEOUT_MS`, `PROBE_CONCURRENCY`) |
+| Fetch deadline | `fetchTimeoutMs`, default 100000ms, clamped <= 115000ms | `lib/index.js` (`fetchTimeoutMs` default) |
+| Fetch body | `maxBodyChars`, default 200000 chars, stream cut at cap | `lib/index.js` (`maxBodyChars`, `readCapped`) |
+| Search content / X summary | `maxBodyChars` via `capString()` | `lib/index.js` (`capString`) |
+| Envelope arrays | 50 items, 1000 chars per string field | `lib/index.js` (`capEnvelopeArray`) |
+| CLI child output | 1000000 chars per stdout/stderr; kill on exceed | `lib/backends.js` (`MAX_CHILD_CHARS`) |
+| CLI child lifetime | `SIGKILL` after 70000ms | `lib/backends.js` (`runChild`) |
 
 `withAbortTimeout()` matters: a bare `Promise.race` would let a timed-out engine keep its socket or child process alive while the ring moved on. The helper wires the caller's signal into a local controller, aborts on timeout, and also rejects immediately when the caller aborts — even if the worker ignores its signal.
 
@@ -104,7 +104,7 @@ If HTTP fails for a reason other than abort or a `FETCH_*` policy error, the mod
 
 ## SearXNG walker
 
-Public SearXNG instances commonly refuse the JSON API with `403`/`429`, an anti-bot HTML page, or `200 text/html` with JSON disabled. The dedicated walker (`lib/backends.js:416`) bounds the whole attempt to 12000ms with 6000ms per instance and remembers instances that refused for 600000ms. It probes live instances first, then cooling ones, at most 4 at a time; the first success cancels pending requests. Outcome order in error reports stays deterministic. `classifySearxngResponse()` is exported and pure: it distinguishes real JSON results, zero results, `403`/`429`, anti-bot bodies (regex at `lib/backends.js:345`), and disabled JSON. Time windows are mapped through `resolveTimeRangeDays()` → `approximateTimeRange()` → `SEARXNG_TIME` (`day` <= 2 days, `week` <= 14, `month` <= 90, else `year`).
+Public SearXNG instances commonly refuse the JSON API with `403`/`429`, an anti-bot HTML page, or `200 text/html` with JSON disabled. The dedicated walker (`lib/backends.js`, `searxngSearch` walker) bounds the whole attempt to 12000ms with 6000ms per instance and remembers instances that refused for 600000ms. It probes live instances first, then cooling ones, at most 4 at a time; the first success cancels pending requests. Outcome order in error reports stays deterministic. `classifySearxngResponse()` is exported and pure: it distinguishes real JSON results, zero results, `403`/`429`, anti-bot bodies (regex inside `classifySearxngResponse()`), and disabled JSON. Time windows are mapped through `resolveTimeRangeDays()` → `approximateTimeRange()` → `SEARXNG_TIME` (`day` <= 2 days, `week` <= 14, `month` <= 90, else `year`).
 
 ## Known limits
 
