@@ -85,3 +85,16 @@ net-policy block (Clash/mihomo fake-IP range — needs opt-out design,
 - Status: DONE
 - Follow-up: C6 (suite counts) is the next iteration.
 - Candidate rejected this round: none.
+
+## Iteration 5 — DEVELOPMENT.md suite counts refreshed
+- Feature/Change: the suite sentence now reports the measured 223 tests / 16 files with regression 66 and wave-b 15, dated 2026-12-16; wall time stated as ~12s and the residual files "under 5 seconds combined".
+- Rationale: the line was already stale before this run (221 / wave-b 14) and would stay wrong as the new tests land; the per-file list is the file's own coverage map.
+- Files touched: docs/DEVELOPMENT.md, EVOLUTION_LOG.md
+- Approach: recounted every file with `node --test <file>` (sum 223 matching the full run) and timed per-file wall time (proxy 10.84s dominant, regression 2.1s, warp 1.0s, wave-c 0.53s) before rewriting the sentence.
+- Verification:
+  - test: PASS — 223/223
+  - lint: PASS — `npm run check`
+  - build/typecheck: N/A; `node bench/bench.mjs --check` PASS
+- Status: DONE
+- Follow-up: none.
+- Candidate rejected this round: none.
