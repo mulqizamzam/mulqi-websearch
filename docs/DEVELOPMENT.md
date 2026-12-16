@@ -14,6 +14,11 @@ lib/charset.js           charset precedence, <meta> sniffing, UTF-8 validity che
 lib/fetch-metrics.js     process-local archive/charset counters for search_stats
 lib/health-state.js      atomic engine-health file and its coalesced writer
 lib/searxng-store.js     per-apply SearXNG instance-cooldown store (extension, pruning, persistence rows)
+lib/net-policy.js        public-URL assertion, fetchPublic, stall/size guards
+lib/proxy.js             operator proxy pool: undici ProxyAgent, round-robin, per-proxy cooldowns
+lib/warp.js              Cloudflare WARP egress: endpoint probing, warp-cli repair, direct failover
+lib/egress.js            egress-health classification (BLOCKED vs FAILED), tier ordering, Retry-After parsing
+lib/egress-scope.js      AsyncLocalStorage scope so only this plugin's work rides the egress dispatcher
 bench/bench.mjs          offline performance benchmark (fixture + mock-backend)
 test/regression.test.mjs core Node built-in tests
 test/perf-cache.test.mjs cache + parser performance regressions
@@ -23,11 +28,14 @@ test/wave-b.test.mjs     domain diversity, HTML distill, fetch cache, stale-if-e
 test/wave-c.test.mjs     fetch_many, search_many, search_then_read
 test/archive.test.mjs    Wayback fallback: helpers, offline replay path, miss cache
 test/charset.test.mjs    header/meta precedence, legacy decoding, misdeclared UTF-8, caps
+test/engines.test.mjs    paid-engine request/parse contracts (TinyFish, Firecrawl, Monid)
 test/fetch-metrics.test.mjs archive/charset counters and their search_stats surface
 test/health-state.test.mjs  state-path rules, atomic round trip, coalesced saves, restart persistence
 test/retry-after.test.mjs   Retry-After parsing, cooldown hints, SearXNG instance windows
 test/key-pools.test.mjs       key-pool rotation, per-key cooldowns, position-only persistence
+test/proxy.test.mjs         operator proxy pool: routing, round-robin, cooldowns, direct fallback
 test/searxng-store.test.mjs   per-apply SearXNG store: extension semantics, isolation, restart persistence
+test/warp.test.mjs          WARP egress: proxy-mode parsing, live-endpoint failover, repair guards
 cordis.patch.yml         bundle patch
 docs/                    this documentation
 README.md                overview and navigation

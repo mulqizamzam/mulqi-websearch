@@ -59,3 +59,16 @@ net-policy block (Clash/mihomo fake-IP range — needs opt-out design,
 - Follow-up: none.
 - Candidate rejected this round: C2 (free_search_test silent unknown-engine drop) — the tool schema already declares `items: { enum: BACKEND_IDS }`, so unknown ids are rejected at validation; the filter is defense-in-depth only. C3 (buildRequest silent engine-ignore) is the same story. Both remain in the pool for library-surface hardening, low urgency.
 
+## Iteration 3 — DEVELOPMENT.md layout table catches up
+- Feature/Change: the layout table now lists all 16 lib modules and all 16 test files. Added lib/net-policy.js, lib/proxy.js, lib/warp.js, lib/egress.js, lib/egress-scope.js and test/engines.test.mjs, test/proxy.test.mjs, test/warp.test.mjs, with one-line descriptions taken from each file's header.
+- Rationale: AGENTS.md "Doc staleness" names exactly this gap; an onboarding reader following the table would not know five modules exist, and three test suites are invisible to anyone mapping coverage.
+- Files touched: docs/DEVELOPMENT.md, EVOLUTION_LOG.md
+- Approach: inserted the missing lines at their alphabetical positions inside the existing table; no reordering of existing rows.
+- Verification:
+  - test: PASS — 223/223 (docs-only change; suite untouched)
+  - lint: PASS — `npm run check`
+  - build/typecheck: N/A; `node bench/bench.mjs --check` PASS
+- Status: DONE
+- Follow-up: C5 (engines.node / .git claims) and C6 (suite counts) in the same file are separate iterations to keep one logical change each.
+- Candidate rejected this round: none.
+
