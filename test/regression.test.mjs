@@ -918,6 +918,34 @@ test('capPage bounds envelope arrays and their string fields', async () => {
   }
 })
 
+test('capPage caps nested string fields and nested arrays inside an item', async () => {
+  const mod = await loadPlugin()
+  const { ctx, registered } = fakeContext()
+  mod.apply(ctx, {})
+  const cli = join(tmpdir(), 'mulqi-nested-' + process.pid + '.js')
+  const envelope = {
+    results: [{
+      summary: 's',
+      items: [{ url: 'https://a.test/', meta: { title: 'x'.repeat(5_000) }, tags: Array.from({ length: 80 }, () => 'y'.repeat(5_000)) }],
+      status: 'ok',
+    }],
+  }
+  writeFileSync(cli, 'process.stdout.write(' + JSON.stringify(JSON.stringify(envelope)) + ')')
+  const previous = process.env.MODSEARCH_CLI
+  process.env.MODSEARCH_CLI = cli
+  try {
+    const value = await registered.tools.find((tool) => tool.name === 'x_search').execute({ query: 'q' }, { signal: undefined })
+    assert.equal(value.items[0].meta.title.length, 1_000, 'nested object string must be capped')
+    assert.equal(value.items[0].tags.length, 50, 'nested array must be cut to 50')
+    assert.equal(value.items[0].tags[0].length, 1_000, 'nested array string must be capped')
+    assert.equal(value.truncated, true)
+  } finally {
+    if (previous === undefined) delete process.env.MODSEARCH_CLI
+    else process.env.MODSEARCH_CLI = previous
+    unlinkSync(cli)
+  }
+})
+
 test('free_search_test stops probing when the caller aborts', async () => {
   const mod = await loadPlugin()
   const { ctx, registered } = fakeContext()

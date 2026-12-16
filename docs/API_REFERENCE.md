@@ -148,7 +148,7 @@ Output: `ok`, `platform`, `backend` (`platform:<id>`), `sources[]`, `truncated`.
 | `query` | string | yes | Trimmed |
 | `max_results` | number | no | 1–100 (schema-bounded); default 8 |
 
-Output: `summary`, `items[]`, `uncertainty[]`, `status` (`ok` or `degraded`), `truncated`. `summary` is capped at `maxBodyChars`; `items[]` are preserved as structured objects but cut to 50 entries with each string field capped at 1000 characters. `truncated` reports any cut.
+Output: `summary`, `items[]`, `uncertainty[]`, `status` (`ok` or `degraded`), `truncated`. `summary` is capped at `maxBodyChars`; `items[]` are preserved as structured objects but cut to 50 entries with each string field capped at 1000 characters (nested objects and nested arrays are capped too — a nested array is cut to 50 entries). `truncated` reports any cut.
 
 ### `read_page`
 

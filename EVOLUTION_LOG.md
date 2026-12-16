@@ -163,3 +163,16 @@ net-policy block (Clash/mihomo fake-IP range — needs opt-out design,
 - Status: DONE
 - Follow-up: none.
 - Candidate rejected this round: none.
+
+## Iteration 11 — envelope cap is recursive (nested strings and arrays bounded)
+- Feature/Change: `capEnvelopeValue()` replaces the shallow `capEnvelopeArray()` body: every string at any depth is cut to 1000 chars, nested arrays are cut to 50 entries, and `truncated` is OR-ed across the whole tree. `capPage`/`x_search`/`read_page` inherit the fix unchanged.
+- Rationale: docs promise "each string field capped at 1000 characters" but modsearch `items[]` objects pass through unfiltered; an item with a nested `meta.title` or `tags[]` could carry arbitrarily large data into the tool result and context, defeating the envelope bound.
+- Files touched: lib/index.js, test/regression.test.mjs, docs/API_REFERENCE.md, EVOLUTION_LOG.md
+- Approach: single recursive helper (string → cap, array → slice 50 + recurse, object → recurse per key, primitives pass through); wrapper keeps the existing `{ value, truncated }` contract. Added CLI-envelope regression test with nested object + 80-entry nested array.
+- Verification:
+  - test: PASS — 226/226 (+1 new)
+  - lint: PASS — `npm run check`
+  - build/typecheck: N/A; `node bench/bench.mjs --check` PASS
+- Status: DONE
+- Follow-up: none.
+- Candidate rejected this round: none.
