@@ -137,3 +137,16 @@ net-policy block (Clash/mihomo fake-IP range — needs opt-out design,
 - Status: DONE
 - Follow-up: head is recorded pre-commit by design (the commit that carries this file is the next SHA).
 - Candidate rejected this round: none.
+
+## Iteration 9 — unknown engine id rejected, not silently ignored
+- Feature/Change: `buildRequest()` now throws `invalid engine: <id> (expected one of …)` when the tool receives a non-empty engine string that is not in `BACKEND_IDS`. Previously the condition silently skipped the assignment, so the search ran unforced while the caller believed a backend was pinned. Empty/absent engine still means "no preference".
+- Rationale: mirrors the existing `timeRange` rejection; the tool schemas carry `enum: BACKEND_IDS` so normal validation already blocks bad ids, but the library `execute()` surface did not — a silent behavior change is the worst failure mode for a "force one backend" flag.
+- Files touched: lib/index.js, test/regression.test.mjs, docs/API_REFERENCE.md, EVOLUTION_LOG.md
+- Approach: replaced the guarded assignment with an explicit membership check + descriptive Error; added regression test that no network call happens; documented the rejection on the engine table row and the buildRequest paragraph.
+- Verification:
+  - test: PASS — 224/224 (+1 new)
+  - lint: PASS — `npm run check`
+  - build/typecheck: N/A; `node bench/bench.mjs --check` PASS
+- Status: DONE
+- Follow-up: none.
+- Candidate rejected this round: none.

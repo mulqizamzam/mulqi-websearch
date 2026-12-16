@@ -475,6 +475,17 @@ test('advanced_search rejects an unparseable timeRange before any network call',
   )
 })
 
+test('advanced_search rejects an unknown engine id before any network call', async () => {
+  const mod = await loadPlugin()
+  const { ctx, registered } = fakeContext()
+  mod.apply(ctx, {})
+  const advancedSearch = registered.tools.find((tool) => tool.name === 'advanced_search')
+  await assert.rejects(
+    () => advancedSearch.execute({ query: 'x', engine: 'not-a-backend' }, { signal: undefined }),
+    /invalid engine: not-a-backend/,
+  )
+})
+
 test('advanced_search caps generated content at maxBodyChars', async () => {
   const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
   const original = RoundRobinScheduler.prototype.search

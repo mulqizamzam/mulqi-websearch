@@ -41,7 +41,7 @@ Both registered providers implement `available()` as `() => true`.
 | `maxResults` | no | Defaults to 5; capped to 10; fractional or zero rejected with `result limit must be a positive number`; `null` falls back to 5 |
 | `llmProvider` | no | Accepted by the seam; ignored by this provider |
 
-`timeRange` and `engine` are **tool-level** arguments handled by `buildRequest()` in `advanced_search`. A direct `ctx.web.search()` call does not go through `buildRequest()`, so those two fields are not applied on that path.
+`timeRange` and `engine` are **tool-level** arguments handled by `buildRequest()` in `advanced_search`. A direct `ctx.web.search()` call does not go through `buildRequest()`, so those two fields are not applied on that path. Both are validated there: an unparseable `timeRange` throws `invalid timeRange: <value>` and an unknown `engine` id throws `invalid engine: <id>` before any network call.
 
 Search cache keys normalize whitespace in the query but preserve case. Source normalization dedupes URLs by `canonicalSourceUrl()` before the public `url` field is returned; the public URL itself is not rewritten.
 
@@ -118,7 +118,7 @@ All nine tools declare `timeoutMs: 120000`, `isConcurrencySafe: true`, and `outp
 | `query` | string | yes | Trimmed; empty rejected with `query is required` |
 | `maxResults` | number | no | 1–10; the tool schema rejects values outside the range |
 | `timeRange` | string | no | `day`/`week`/`month`/`year`, `12h`/`3d`/`2mo`/`1y`, or `YYYY-MM-DD`; invalid rejected |
-| `engine` | string | no | Enum of all 15 backend ids |
+| `engine` | string | no | Enum of all 15 backend ids; an unknown id is rejected with `invalid engine: <id>` |
 
 Output: `ok`, `backend`, `content?`, `sources[]`, `truncated`, `attempts[]`, and optional `stale` + `staleAgeMs` when the answer was recovered from the stale window after a total search failure. Failed attempts include `backend`, `ok: false`, `ms`, `error`, and `budgetLimited` when the engine was cut short by the scheduler's wall budget; empty attempts add `empty: true`. A `budgetLimited` timeout does not start a cooldown.
 
