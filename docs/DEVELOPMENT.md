@@ -43,7 +43,7 @@ NOTES.md                 internal working notes (Indonesian)
 package.json             manifest, scripts, peer dependencies
 ```
 
-`package.json` is ESM (`"type": "module"`), declares `engines.node >= 20`, and exports `.` → `lib/index.js` plus `./package.json`. The workspace copy has no `.git` directory; publishing is done from a git checkout of `https://github.com/mulqizamzam/mulqi-websearch`.
+`package.json` is ESM (`"type": "module"`), declares `engines.node ^24.22.3 || >=26.13.1` (plus `engines.dsh ^0.2.3-alpha.2`), and exports `.` → `lib/index.js` plus `./package.json`. This is a git working tree (remote: `github.com/mulqizamzam/mulqi-websearch`); publish from a git checkout, never by hand-editing an installed profile's `package.json` or `cordis.patch.yml`.
 
 ## Scripts
 

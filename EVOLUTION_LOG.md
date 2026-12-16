@@ -72,3 +72,16 @@ net-policy block (Clash/mihomo fake-IP range — needs opt-out design,
 - Follow-up: C5 (engines.node / .git claims) and C6 (suite counts) in the same file are separate iterations to keep one logical change each.
 - Candidate rejected this round: none.
 
+
+## Iteration 4 — DEVELOPMENT.md engines + .git claims corrected
+- Feature/Change: line 46 now states the real `engines.node ^24.22.3 || >=26.13.1` (and `engines.dsh ^0.2.3-alpha.2`), and replaces the false "workspace copy has no `.git` directory" with the fact that this is a git working tree (remote github.com/mulqizamzam/mulqi-websearch), keeping the "publish from a git checkout" guidance.
+- Rationale: both claims contradicted the manifest and the filesystem; a developer following the doc would assume an older Node range and a non-git workspace.
+- Files touched: docs/DEVELOPMENT.md, EVOLUTION_LOG.md
+- Approach: single-line factual rewrite; grep confirmed no other doc repeats either claim.
+- Verification:
+  - test: PASS — 223/223
+  - lint: PASS — `npm run check`
+  - build/typecheck: N/A; `node bench/bench.mjs --check` PASS
+- Status: DONE
+- Follow-up: C6 (suite counts) is the next iteration.
+- Candidate rejected this round: none.
