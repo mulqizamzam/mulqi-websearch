@@ -1,0 +1,49 @@
+# EVOLUTION LOG — mulqi-websearch
+
+20× iterative feature evolution. One coherent, verified change per iteration.
+Branch `evolution/auto` from `main` @ `6aabafa`; safety tag `pre-evolution` at the same commit.
+The untracked `AGENTS.md` (user file) is never touched.
+
+## Pre-flight (2026-12-16, Asia/Bangkok)
+
+- Stack: ESM Node plugin, no build step. Node v26.14.0 (engines `^24.22.3 || >=26.13.1`).
+- Gates: `npm run check` (syntax), `npm test` (222 tests / 16 files), `node bench/bench.mjs --check` (parser equivalence).
+- Baseline: **GREEN** — 222/222 pass in ~12 s, check green, bench gate green.
+- Candidate sources: no TODO/FIXME in code; AGENTS.md "Doc staleness" section; `.telaah/state.yaml` deferred_candidates; API/UX rough edges found by reading `lib/index.js` tool registrations.
+
+## Candidate pool (initial, evidence-linked)
+
+| # | Candidate | Evidence | Class |
+|---|-----------|----------|-------|
+| C1 | `advanced_search`/`platform_search` `maxResults` and `x_search` `max_results` carry no schema `minimum`/`maximum`, while the runtime clamps (`positiveLimit` max 10, x_search 100) and `search_many` already declares bounds — out-of-range input is silently clamped, invisible to the caller | lib/index.js:1472, 1630, 1666 vs 1852 | API/UX |
+| C2 | `free_search_test` silently drops unknown engine ids from `engines`: the filter `BACKENDS.filter(wanted.indexOf(backend.id) >= 0)` makes a typo probe fewer engines with no signal | lib/index.js:1521-1526 | Observability |
+| C3 | `buildRequest` silently ignores an unknown `engine` id (`BACKEND_IDS.indexOf >= 0` guard at lib/index.js:1141): a caller believes a backend was forced when it was not | Rough edge, low urgency (tool schemas carry `enum`) | Correctness |
+| C4 | docs/DEVELOPMENT.md layout table omits lib/warp.js, lib/proxy.js, lib/egress.js, lib/egress-scope.js, lib/net-policy.js and test files engines/proxy/warp | AGENTS.md "Doc staleness"; `ls lib/ test/` | Docs (broken) |
+| C5 | docs/DEVELOPMENT.md claims `engines.node >= 20` and "workspace copy has no .git directory" | line 38 vs package.json and `ls -la` | Docs (broken) |
+| C6 | docs/DEVELOPMENT.md suite line: 221 tests / wave-b 14 | measured 222 / wave-b 15 (distill fast-path commit) | Docs (broken) |
+| C7 | README.md line 103: "passes 159 tests … in about 2.1 seconds" | measured 222 tests, ~12 s | Docs (broken) |
+| C8 | `.telaah/state.yaml` stale: head c852585, tests 221, updated 2026-12-13 | `git log`, test run | State record |
+| C9 | API_REFERENCE.md `x_search` row says only "Default 8" — omits the 1–100 clamp | docs/API_REFERENCE.md:149 | Docs (broken) |
+
+Rejected for this run (high risk / user decision needed): statistical charset
+detection (no dependency allowed to build it reliably); 198.18.0.0/15
+net-policy block (Clash/mihomo fake-IP range — needs opt-out design,
+`.telaah` deferral stands); new optional tools `mulqi_cache`/`mulqi_diagnose`/
+`mulqi_keys` (architecture, user decision).
+
+## Iteration log
+
+## Iteration 1 — schema bounds for result-limit params
+- Feature/Change: `advanced_search.maxResults`, `platform_search.maxResults` (min 1 / max 10) and `x_search.max_results` (min 1 / max 100) now declare JSON-schema bounds matching the runtime clamp (`positiveLimit`); `search_many`, `search_then_read`, `fetch_many` already bounded (locked by test against drift).
+- Rationale: out-of-range input used to be silently clamped — a caller asking for 999 results got 10 with no signal. The schema now rejects it with a validation error, consistent with the sibling tools.
+- Files touched: lib/index.js, test/regression.test.mjs, EVOLUTION_LOG.md
+- Approach: added `minimum`/`maximum` to the three unbounded properties; new test asserts the bounds on the registered tool definitions (via `withEgressScope`'s spread, `parameters` survive intact).
+- Verification:
+  - test: PASS — 223/223 (was 222, +1 new)
+  - lint: PASS — `npm run check` (repo has no separate linter; check is the gate)
+  - build/typecheck: N/A (no build step); `node bench/bench.mjs --check` PASS
+- Status: DONE
+- Follow-up: API_REFERENCE.md line 149 still says x_search "Default 8" without the 1–100 clamp — folded into C9.
+- Candidate rejected this round: C3 (buildRequest silent engine-ignore) — the tool schemas already carry `enum: BACKEND_IDS`, so the silent ignore is reachable only from library use; low urgency, kept in pool.
+
+(One entry appended per iteration, format below.)

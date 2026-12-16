@@ -676,6 +676,26 @@ test('advanced_search applies the documented default of 5 and rejects fractional
   }
 })
 
+test('result-limit tool params carry schema bounds matching the runtime clamps', async () => {
+  const mod = await loadPlugin()
+  const { ctx, registered } = fakeContext()
+  mod.apply(ctx, {})
+  const byName = new Map(registered.tools.map((tool) => [tool.name, tool]))
+  const props = (name) => byName.get(name).parameters.properties
+  assert.equal(props('advanced_search').maxResults.minimum, 1)
+  assert.equal(props('advanced_search').maxResults.maximum, 10)
+  assert.equal(props('platform_search').maxResults.minimum, 1)
+  assert.equal(props('platform_search').maxResults.maximum, 10)
+  assert.equal(props('x_search').max_results.minimum, 1)
+  assert.equal(props('x_search').max_results.maximum, 100)
+  // Already bounded before this change — locked here against drift.
+  assert.equal(props('search_many').maxResults.minimum, 1)
+  assert.equal(props('search_many').maxResults.maximum, 10)
+  assert.equal(props('search_then_read').maxResults.maximum, 10)
+  assert.equal(props('search_then_read').maxPages.maximum, 5)
+  assert.equal(props('fetch_many').concurrency.maximum, 5)
+})
+
 test('a budget-limited timeout does not put a healthy engine into cooldown', async () => {
   const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
   const make = (id, delay) => ({
