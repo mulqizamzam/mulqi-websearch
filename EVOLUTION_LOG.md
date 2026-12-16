@@ -268,3 +268,16 @@ net-policy block (Clash/mihomo fake-IP range — needs opt-out design,
 - Status: DONE
 - Follow-up: none.
 - Candidate rejected this round: none.
+
+## Iteration 19 — refresh measured suite counts in DEVELOPMENT.md and README.md
+- Feature/Change: DEVELOPMENT.md's suite line now reports 230 tests (regression 70, wave-c 19; the other 14 file counts unchanged), 0 failures, ~12s; README.md's verify line now reports 230 tests.
+- Rationale: iterations 9–18 added 8 regression/wave-c tests, so both user-facing docs still quoted 223 — a stale claim of exactly the kind fixed in iterations 5–6. Measured with per-file `node --test` runs, not estimated.
+- Files touched: docs/DEVELOPMENT.md, README.md, EVOLUTION_LOG.md
+- Approach: replace the measured counts only; the per-file sum 230 equals the full-suite `ℹ tests 230`.
+- Verification:
+  - test: PASS — 230/230
+  - lint: PASS — `npm run check`
+  - build/typecheck: N/A; `node bench/bench.mjs --check` PASS
+- Status: DONE
+- Follow-up: `.telaah/state.yaml` still shows head dff4b24, progress 8/20, suite 223 and a shipped list ending at evolve 7 — next iteration refreshes that record.
+- Candidate rejected this round: none.

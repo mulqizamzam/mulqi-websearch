@@ -62,7 +62,7 @@ node --check lib/backends.js lib/scheduler.js lib/index.js
 node --test test/regression.test.mjs
 ```
 
-As of 2026-12-16 (v1.7.0 line) the suite reports 223 tests across 16 files (regression 66, warp 18, wave-c 16, archive 15, charset 15, wave-b 15, proxy 14, perf-cache 13, health-state 10, key-pools 6, searxng-store 5, retry-after 7, egress 7, foundation 7, engines 5, fetch-metrics 4), 0 failures, in about 12 seconds. The wall time is dominated by `test/proxy.test.mjs` (its stall-guard and cooldown fixtures); the other fifteen files finish in under 5 seconds combined.
+As of 2026-12-16 (v1.7.0 line) the suite reports 230 tests across 16 files (regression 70, warp 18, wave-c 19, archive 15, charset 15, wave-b 15, proxy 14, perf-cache 13, health-state 10, key-pools 6, searxng-store 5, retry-after 7, egress 7, foundation 7, engines 5, fetch-metrics 4), 0 failures, in about 12 seconds. The wall time is dominated by `test/proxy.test.mjs` (its stall-guard and cooldown fixtures); the other fifteen files finish in under 5 seconds combined.
 
 ## What the tests lock
 
