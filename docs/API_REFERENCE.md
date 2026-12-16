@@ -116,7 +116,7 @@ All nine tools declare `timeoutMs: 120000`, `isConcurrencySafe: true`, and `outp
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
 | `query` | string | yes | Trimmed; empty rejected with `query is required` |
-| `maxResults` | number | no | Clamped to 1–10 |
+| `maxResults` | number | no | 1–10; the tool schema rejects values outside the range |
 | `timeRange` | string | no | `day`/`week`/`month`/`year`, `12h`/`3d`/`2mo`/`1y`, or `YYYY-MM-DD`; invalid rejected |
 | `engine` | string | no | Enum of all 15 backend ids |
 
@@ -137,7 +137,7 @@ Output: `query`, `ok`, `total`, `elapsedMs`, `budgetMs`, `results[]`, `health[]`
 |---|---|---|---|
 | `platform` | string | yes | One of `github`, `v2ex`, `bilibili`, `reddit`, `hn`, `stackoverflow`, `wikipedia`, `npm` |
 | `query` | string | yes | Trimmed |
-| `maxResults` | number | no | Clamped to 1–10; default 5 |
+| `maxResults` | number | no | 1–10 (schema-bounded); default 5 |
 
 Output: `ok`, `platform`, `backend` (`platform:<id>`), `sources[]`, `truncated`.
 
@@ -146,7 +146,7 @@ Output: `ok`, `platform`, `backend` (`platform:<id>`), `sources[]`, `truncated`.
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
 | `query` | string | yes | Trimmed |
-| `max_results` | number | no | Default 8 |
+| `max_results` | number | no | 1–100 (schema-bounded); default 8 |
 
 Output: `summary`, `items[]`, `uncertainty[]`, `status` (`ok` or `degraded`), `truncated`. `summary` is capped at `maxBodyChars`; `items[]` are preserved as structured objects but cut to 50 entries with each string field capped at 1000 characters. `truncated` reports any cut.
 
@@ -163,7 +163,7 @@ Output: `summary`, `content`, `links[]`, `uncertainty[]`, `warnings[]`, `truncat
 
 No parameters.
 
-Output: `ok`, `sinceProcessStart`, `cache` (`enabled`, `hits`, `misses`, `inFlightJoins`, `hitRate`, `size`, `maxEntries`), `fetchCache` (`enabled`, `hits`, `misses`, `inFlightJoins`, `size`, `maxEntries`), `engines[]` (`id`, `attempts`, `ok`, `empty`, `failed`, `blocked`, `avgMs`, `p50Ms`, `p95Ms`, `lastError`), `totals` (`searches`, `aborted`, `budgetExhausted`, `noResults`, `allBackendsFailed`, `staleServed`, `avgWallMs`, `p50WallMs`, `p95WallMs`), `health[]` (the scheduler's live view: `id`, `label`, `group`, `tier`, `timeFilter`, `needsKey`, `keyPresent`, `failures`, `blockedCount`, `coolingMs`, `lastBlockedAt`, `lastOkAt`, `lastMs`, `lastError`), and `egress` (`owner`, `active`, `proxies`, `guardMs`, `reason`, plus `suspicious` and `blocked[]`). `health[]` is read from memory: no probe, no network, no state change — it answers "why is this slow?" when an engine sits in cooldown.
+Output: `ok`, `sinceProcessStart`, `cache` (`enabled`, `hits`, `misses`, `inFlightJoins`, `hitRate`, `size`, `maxEntries`), `fetchCache` (`enabled`, `hits`, `misses`, `inFlightJoins`, `hitRate`, `size`, `maxEntries`), `engines[]` (`id`, `attempts`, `ok`, `empty`, `failed`, `blocked`, `avgMs`, `p50Ms`, `p95Ms`, `lastError`), `totals` (`searches`, `aborted`, `budgetExhausted`, `noResults`, `allBackendsFailed`, `staleServed`, `avgWallMs`, `p50WallMs`, `p95WallMs`), `health[]` (the scheduler's live view: `id`, `label`, `group`, `tier`, `timeFilter`, `needsKey`, `keyPresent`, `failures`, `blockedCount`, `coolingMs`, `lastBlockedAt`, `lastOkAt`, `lastMs`, `lastError`), and `egress` (`owner`, `active`, `proxies`, `guardMs`, `reason`, plus `suspicious` and `blocked[]`). `health[]` is read from memory: no probe, no network, no state change — it answers "why is this slow?" when an engine sits in cooldown.
 
 `engineHealth` reports whether engine state survived a restart: `persisted` (a state path resolved), `path` (the file, or `null`), `restored` (how many saved cooldowns were applied at load), `saveIntervalMs` (the coalescing window, `null` when persistence is off, `0` for unload-only) and `saved` (writes this process has done). `health[]` then shows those engines with a non-zero `coolingMs`.
 

@@ -111,3 +111,16 @@ net-policy block (Clash/mihomo fake-IP range — needs opt-out design,
 - Status: DONE
 - Follow-up: none.
 - Candidate rejected this round: none.
+
+## Iteration 7 — API_REFERENCE limit rows + fetchCache.hitRate synced
+- Feature/Change: API_REFERENCE.md now documents the tool-schema bounds (`advanced_search`/`platform_search` maxResults 1–10, `x_search` max_results 1–100) and lists `hitRate` among `search_stats.fetchCache` fields. `x_search` previously said only "Default 8".
+- Rationale: iteration 1 tightened the schemas and iteration 2 added the metric; the reference still described the old "clamped" behavior and omitted the x_search range and the new field.
+- Files touched: docs/API_REFERENCE.md, EVOLUTION_LOG.md
+- Approach: four targeted text replacements inside existing rows; no structural edits.
+- Verification:
+  - test: PASS — 223/223
+  - lint: PASS — `npm run check`
+  - build/typecheck: N/A; `node bench/bench.mjs --check` PASS
+- Status: DONE
+- Follow-up: none.
+- Candidate rejected this round: none.
