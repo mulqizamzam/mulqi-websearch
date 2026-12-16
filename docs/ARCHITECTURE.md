@@ -70,7 +70,7 @@ Wave 3 adds three workflow tools on top of the same paths: `fetch_many`, `search
 - `FAILED` (network error, 5xx, timeout) increments `failures` and sets `until = now + min(cooldownBaseMs * 2 ** (failures - 1), cooldownMaxMs)`. Defaults: base 30000ms, max 600000ms, so 30s → 60s → 120s → 240s → 480s → 600s.
 - `BLOCKED` (anti-bot 202, 403, 429, challenge page, `MULQI_BLOCKED`) increments `blockedCount` and sets `blockedUntil = now + min(blockedCooldownBaseMs * 2 ** (blockedCount - 1), blockedCooldownMaxMs)`. Defaults: base 30 min, max 6 h. A refusal is deterministic — the same egress is refused again a second later — so it must not be retried inside one call and must not be retried for minutes.
 
-`markOk()` resets `failures`, `until`, `blockedUntil`, `blockedCount`, and `lastError`. Cooling engines (either window) are moved behind healthy ones, never removed. Health state is per-process and in-memory; a restart resets it, and the first probe or search re-learns in ~150 ms per refused engine because anti-bot pages arrive immediately.
+`markOk()` resets `failures`, `until`, `blockedUntil`, `blockedCount`, and `lastError`. Cooling engines (either window) are moved behind healthy ones, never removed. Health state is per-process in memory and, unless `persistEngineHealth` is `false` or no state directory exists (`$DSH_HOME` / an explicit `engineHealthStatePath`), it survives a restart: future-dated cooldowns are written by a coalesced persister (`engineHealthSaveIntervalMs`, default 5 s; 0 = unload-only) and re-imported on load, where expired entries and unknown engine ids are dropped. Error strings are never persisted — only ids and deadlines.
 
 ## Termination guarantees
 
@@ -108,7 +108,7 @@ Public SearXNG instances commonly refuse the JSON API with `403`/`429`, an anti-
 
 ## Known limits
 
-- Health state is process-local, not persisted.
+- Health state is persisted only when a state directory exists (`persistEngineHealth`, default true); without `$DSH_HOME` or an explicit path a restart resets it. The SearXNG instance store persists by the same rule.
 - `free_search_test` probes engines directly and feeds the same health map the scheduler reads (`markOk()` / `markFail()`), so one probe warms the ring and its `egress` field lists engines currently quarantined as blocked. A zero-source probe result is not a failure and starts no cooldown.
 - `engine` is a preference, not a hard pin: the ring still falls back to other engines on failure.
 - `timeRange` is honored only by engines marked `time: true`; other engines are best effort.

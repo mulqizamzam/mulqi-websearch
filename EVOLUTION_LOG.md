@@ -215,3 +215,16 @@ net-policy block (Clash/mihomo fake-IP range — needs opt-out design,
 - Status: DONE
 - Follow-up: none.
 - Candidate rejected this round: `read_page` query focus silently truncates (`slice(0, QUERY_MAX_CHARS)`) instead of throwing like `boundedQuery` — noted, low impact, still in pool.
+
+## Iteration 15 — ARCHITECTURE health-persistence claims corrected
+- Feature/Change: the Cooldown section now describes the real persistence: health survives a restart unless `persistEngineHealth` is false or no state directory exists; future-dated cooldowns are written by the coalesced persister (`engineHealthSaveIntervalMs`, default 5 s, 0 = unload-only) and re-imported on load with expired/unknown rows dropped; error strings are never persisted. The Known-limits bullet no longer says "process-local, not persisted"; it now states the `$DSH_HOME`/explicit-path rule and notes the SearXNG store follows the same rule.
+- Rationale: the file contradicted CONFIGURATION.md (`persistEngineHealth` default true) and the shipped health-state/searxng-store code — a reader would conclude cooldowns never survive restarts.
+- Files touched: docs/ARCHITECTURE.md, EVOLUTION_LOG.md
+- Approach: two targeted paragraph/bullet rewrites grounded in `lib/index.js` (`enabled: config.persistEngineHealth !== false`) and `lib/health-state.js` (`HEALTH_SAVE_INTERVAL_MS = 5_000`).
+- Verification:
+  - test: PASS — 228/228
+  - lint: PASS — `npm run check`
+  - build/typecheck: N/A; `node bench/bench.mjs --check` PASS
+- Status: DONE
+- Follow-up: ARCHITECTURE.md still carries ~19 stale `file:line` references (e.g. `lib/index.js:236` now points at a reader.read() line); next iteration replaces them with symbol names.
+- Candidate rejected this round: none.
