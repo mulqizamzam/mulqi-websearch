@@ -98,3 +98,16 @@ net-policy block (Clash/mihomo fake-IP range — needs opt-out design,
 - Status: DONE
 - Follow-up: none.
 - Candidate rejected this round: none.
+
+## Iteration 6 — README test-count claim corrected
+- Feature/Change: the README status line now reports 223 tests in ~12 seconds, dated 2026-12-16, instead of "159 tests … about 2.1 seconds" dated 2026-12-12.
+- Rationale: the README is the first page a user reads; its number was off by 64 tests and 10 seconds against the measured `npm run verify` (12.5 s wall, 223 pass).
+- Files touched: README.md, EVOLUTION_LOG.md
+- Approach: re-ran `time npm run verify`, then replaced the sentence; left the historical live-probe sentence untouched (it is explicitly labelled v1.2.2).
+- Verification:
+  - test: PASS — 223/223
+  - lint: PASS — `npm run check`
+  - build/typecheck: N/A; `node bench/bench.mjs --check` PASS
+- Status: DONE
+- Follow-up: none.
+- Candidate rejected this round: none.
