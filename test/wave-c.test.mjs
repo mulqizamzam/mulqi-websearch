@@ -368,6 +368,37 @@ test('search_then_read propagates stale search results into the workflow output'
   }
 })
 
+test('search_then_read propagates timeRangeIgnored when a forced engine cannot honor the window', async () => {
+  const { server, port } = await startServer((request, response) => {
+    response.setHeader('content-type', 'text/plain')
+    response.end('page')
+  })
+  const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
+  const original = RoundRobinScheduler.prototype.search
+  RoundRobinScheduler.prototype.search = async function () {
+    return { result: { sources: [{ url: 'http://127.0.0.1:' + port + '/' }], truncated: false }, backend: 'exa-mcp', attempts: [] }
+  }
+  try {
+    const mod = await loadPlugin()
+    const { ctx, registered } = fakeContext()
+    mod.apply(ctx, { networkPolicy: { allowPrivateHosts: true }, searchCacheTtlMs: 0, fetchCacheTtlMs: 0 })
+    const research = registered.tools.find((tool) => tool.name === 'search_then_read')
+    const value = await research.execute(
+      { query: 'windowed', engine: 'exa-mcp', timeRange: 'day' },
+      { signal: undefined },
+    )
+    assert.equal(value.timeRangeIgnored, true, 'a forced time:false engine must surface the dropped window')
+    const capable = await research.execute(
+      { query: 'windowed', engine: 'ddg', timeRange: 'day' },
+      { signal: undefined },
+    )
+    assert.equal(capable.timeRangeIgnored, undefined, 'a time:true engine honors the window')
+  } finally {
+    RoundRobinScheduler.prototype.search = original
+    await closeServer(server)
+  }
+})
+
 test('Wave 3 tool outputs remain lossless JSON', async () => {
   const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
   const original = RoundRobinScheduler.prototype.search

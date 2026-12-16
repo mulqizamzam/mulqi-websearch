@@ -220,7 +220,7 @@ Output: `ok`, `total`, `succeeded`, `failed`, `results[]`, and `combinedSources[
 | `timeRange` | string | no | Optional time window |
 | `engine` | string | no | Optional backend preference |
 
-Output: `ok`, `query`, optional `backend`, optional `content`, optional `sources`, optional `truncated`, optional `stale` / `staleAgeMs`, `pages[]`, `pageTotal`, `pageSucceeded`, and `pageFailed`. Each page carries a bounded `excerpt` of at most 800 characters, plus the same `archived` / `archivedAt` / `archiveUrl` and `charset` / `charsetRejected` provenance fields as `fetch_many`.
+Output: `ok`, `query`, optional `backend`, optional `content`, optional `sources`, optional `truncated`, optional `stale` / `staleAgeMs`, optional `timeRangeIgnored: true` (a forced `engine` that cannot honor `timeRange`), `pages[]`, `pageTotal`, `pageSucceeded`, and `pageFailed`. Each page carries a bounded `excerpt` of at most 800 characters, plus the same `archived` / `archivedAt` / `archiveUrl` and `charset` / `charsetRejected` provenance fields as `fetch_many`.
 
 ## Error codes
 

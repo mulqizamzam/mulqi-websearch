@@ -189,3 +189,16 @@ net-policy block (Clash/mihomo fake-IP range — needs opt-out design,
 - Status: DONE
 - Follow-up: `search_then_read` does not forward `timeRangeIgnored` (new field from iteration 10) — candidate for the next iteration.
 - Candidate rejected this round: changing provider behavior to reject fractional/zero — would break the seam's "passed through unchanged" contract.
+
+## Iteration 13 — search_then_read forwards timeRangeIgnored
+- Feature/Change: `search_then_read` now passes the search step's `timeRangeIgnored: true` (added in iteration 10) into its output; `search_many` already forwarded it via its result spread. Added a wave-c test: forced `exa-mcp` + `timeRange: day` yields the flag, forced `ddg` + window does not.
+- Rationale: the workflow tool shares `runAdvancedSearchInternal`, but it rebuilds the output field-by-field and silently dropped the new signal — a caller of the composite tool got unwindowed results with no marker while the same call through `advanced_search` was flagged.
+- Files touched: lib/index.js, test/wave-c.test.mjs, docs/API_REFERENCE.md, EVOLUTION_LOG.md
+- Approach: one conditional spread next to the existing `stale` spread; doc output list updated.
+- Verification:
+  - test: PASS — 227/227 (+1 new)
+  - lint: PASS — `npm run check`
+  - build/typecheck: N/A; `node bench/bench.mjs --check` PASS
+- Status: DONE
+- Follow-up: none.
+- Candidate rejected this round: none.
