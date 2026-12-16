@@ -1,10 +1,10 @@
 # .telaah persistent state — mulqi-websearch
 objective: continuous autonomous improvement of the mulqi-websearch DSH plugin (v1.7.0 line)
-updated: 2026-12-13T08:30+07:00
+updated: 2026-12-16T23:38+07:00
 
-repo: {remote: mulqizamzam/mulqi-websearch, branch: main, head: c852585, sync: clean}
-suite: {tests: 221, files: 16, failures: 0, gate: 'node bench/bench.mjs --check (exit 0; DISTILL SLOW warning is advisory)'}
-timeline: {tree: tree-96eed5fece789475, leaves: 48, all: done}
+repo: {remote: mulqizamzam/mulqi-websearch, branch: evolution/auto, head: dff4b24, base: main@6aabafa, tag: pre-evolution}
+suite: {tests: 223, files: 16, failures: 0, gate: 'node bench/bench.mjs --check (exit 0; DISTILL SLOW warning is advisory)'}
+timeline: {tree: tree-dd12575a12209c97, objective: '20-iter evolution mulqi-websearch', progress: '8/20 done'}
 
 shipped_this_session:
   - 521c1a9 wayback archive fallback on failed fetch
@@ -20,6 +20,14 @@ shipped_this_session:
   - b328da7 NOTES + .telaah state refresh
   - c60b488 key pools: per-engine credential rotation with per-key cooldowns
   - c852585 per-apply SearXNG instance store + restart persistence
+  - 6aabafa distillHtml 18->13 regex scans + no-tag/no-entity fast path
+  - 5d52e2d evolve(1/20) schema bounds for result-limit tool params (min/max, x_search 1-100)
+  - a790cbf evolve(2/20) search_stats.fetchCache.hitRate (symmetric with cache.hitRate)
+  - 624f5ca evolve(3/20) DEVELOPMENT.md layout table lists all 16 lib modules + 16 test files
+  - 9566331 evolve(4/20) DEVELOPMENT.md engines.node + .git claims corrected
+  - 46a64f2 evolve(5/20) DEVELOPMENT.md suite counts -> 223
+  - 1224e43 evolve(6/20) README test count -> 223 / ~12s
+  - dff4b24 evolve(7/20) API_REFERENCE bounds + fetchCache.hitRate synced
 
 live_evidence:
   - health file written by the running DSH at 05:05 (rows:[]); search_stats.engineHealth.saveIntervalMs=5000
@@ -30,6 +38,7 @@ deferred_candidates:
   - statistical charset detection for pages declaring no charset
   - 198.18.0.0/15 net-policy block: risky, Clash/mihomo fake-IP uses this range — needs config opt-out first
   - optional tools: mulqi_cache, mulqi_diagnose, mulqi_keys
+  - buildRequest unknown engine silent-ignore (tool schemas already enum-guard it; library-surface hardening only)
 
 constraints:
   - zero new runtime dependencies (undici only)

@@ -124,3 +124,16 @@ net-policy block (Clash/mihomo fake-IP range — needs opt-out design,
 - Status: DONE
 - Follow-up: none.
 - Candidate rejected this round: none.
+
+## Iteration 8 — .telaah/state.yaml refreshed to current state
+- Feature/Change: the persistent improvement-state record now reflects the live repo: branch `evolution/auto`, base `main@6aabafa`, safety tag `pre-evolution`, head `dff4b24` (pre-commit), suite 223/16, the commits shipped since c852585 (including the distill fast path and evolve 1–7), the current tree id and progress, and the buildRequest candidate under deferred.
+- Rationale: the record was three days and ten commits stale (head c852585, tests 221); any agent reading it first would start from the wrong baseline.
+- Files touched: .telaah/state.yaml, EVOLUTION_LOG.md
+- Approach: edited only the stale scalar fields and appended the new shipped entries; constraints and the deferred list retained, with the new candidate added.
+- Verification:
+  - test: PASS — 223/223
+  - lint: PASS — `npm run check`
+  - build/typecheck: N/A; `node bench/bench.mjs --check` PASS
+- Status: DONE
+- Follow-up: head is recorded pre-commit by design (the commit that carries this file is the next SHA).
+- Candidate rejected this round: none.
