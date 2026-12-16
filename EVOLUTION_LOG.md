@@ -202,3 +202,16 @@ net-policy block (Clash/mihomo fake-IP range — needs opt-out design,
 - Status: DONE
 - Follow-up: none.
 - Candidate rejected this round: none.
+
+## Iteration 14 — renderers surface timeRangeIgnored
+- Feature/Change: `renderSearch` (used by `advanced_search` / `platform_search`), `renderSearchMany`, and `renderSearchThenRead` now print a `(time window ignored: this engine cannot honor it)` / `(time window ignored)` marker when the result carries `timeRangeIgnored: true`.
+- Rationale: the flag added in iterations 10/13 exists only in the JSON payload; the tool card is what the model/user actually reads, and it still showed unwindowed results with no hint.
+- Files touched: lib/index.js, test/wave-c.test.mjs, EVOLUTION_LOG.md
+- Approach: one `lines.push` per renderer next to the existing `(truncated)` / `(stale)` markers; new test renders all three tool cards with the flag and asserts the marker text.
+- Verification:
+  - test: PASS — 228/228 (+1 new)
+  - lint: PASS — `npm run check`
+  - build/typecheck: N/A; `node bench/bench.mjs --check` PASS
+- Status: DONE
+- Follow-up: none.
+- Candidate rejected this round: `read_page` query focus silently truncates (`slice(0, QUERY_MAX_CHARS)`) instead of throwing like `boundedQuery` — noted, low impact, still in pool.

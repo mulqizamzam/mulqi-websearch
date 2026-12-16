@@ -399,6 +399,38 @@ test('search_then_read propagates timeRangeIgnored when a forced engine cannot h
   }
 })
 
+test('renderers surface timeRangeIgnored in the human-readable card', async () => {
+  const mod = await loadPlugin()
+  const { ctx, registered } = fakeContext()
+  mod.apply(ctx, { searchCacheTtlMs: 0, fetchCacheTtlMs: 0 })
+  const advancedSearch = registered.tools.find((tool) => tool.name === 'advanced_search')
+  const searchMany = registered.tools.find((tool) => tool.name === 'search_many')
+  const research = registered.tools.find((tool) => tool.name === 'search_then_read')
+
+  const advancedText = advancedSearch.output.render({}, {
+    backend: 'exa-mcp',
+    sources: [],
+    timeRangeIgnored: true,
+  }).map((block) => block.text).join('')
+  assert.ok(advancedText.includes('time window ignored'), 'advanced_search card must say the window was dropped')
+
+  const manyText = searchMany.output.render({}, {
+    total: 1,
+    succeeded: 1,
+    results: [{ query: 'q', ok: true, sources: [], timeRangeIgnored: true }],
+  }).map((block) => block.text).join('')
+  assert.ok(manyText.includes('time window ignored'), 'search_many card must say the window was dropped')
+
+  const researchText = research.output.render({}, {
+    query: 'q',
+    backend: 'exa-mcp',
+    timeRangeIgnored: true,
+    pages: [],
+    sources: [],
+  }).map((block) => block.text).join('')
+  assert.ok(researchText.includes('time window ignored'), 'search_then_read card must say the window was dropped')
+})
+
 test('Wave 3 tool outputs remain lossless JSON', async () => {
   const { RoundRobinScheduler } = await import(new URL('../lib/scheduler.js', import.meta.url).href)
   const original = RoundRobinScheduler.prototype.search
