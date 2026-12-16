@@ -38,7 +38,7 @@ Both registered providers implement `available()` as `() => true`.
 | Field | Required | Plugin behavior |
 |---|---|---|
 | `query` | yes | String; passed to engines unchanged |
-| `maxResults` | no | Defaults to 5; capped to 10; fractional or zero rejected with `result limit must be a positive number`; `null` falls back to 5 |
+| `maxResults` | no | Passed through unchanged (omitted = no bound; the seam enforces it on the returned `sources[]`). The plugin also uses it to size its own source cut: a fractional value slices down, a non-number or value <= 0 leaves the result uncapped |
 | `llmProvider` | no | Accepted by the seam; ignored by this provider |
 
 `timeRange` and `engine` are **tool-level** arguments handled by `buildRequest()` in `advanced_search`. A direct `ctx.web.search()` call does not go through `buildRequest()`, so those two fields are not applied on that path. Both are validated there: an unparseable `timeRange` throws `invalid timeRange: <value>` and an unknown `engine` id throws `invalid engine: <id>` before any network call.

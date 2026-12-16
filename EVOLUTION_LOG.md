@@ -176,3 +176,16 @@ net-policy block (Clash/mihomo fake-IP range — needs opt-out design,
 - Status: DONE
 - Follow-up: none.
 - Candidate rejected this round: none.
+
+## Iteration 12 — provider-path maxResults doc tells the truth
+- Feature/Change: the `mulqi-websearch` provider table row for `maxResults` now says it is passed through unchanged (omitted = no bound; the seam enforces it) and that the plugin uses it only to size its own source cut, where a non-number or value <= 0 leaves the result uncapped.
+- Rationale: the old row claimed "Defaults to 5; capped to 10; fractional or zero rejected with `result limit must be a positive number`" — that is `advanced_search`'s `buildRequest()` behavior, not the provider's. Direct probe with a 30-source fake scheduler showed: undefined -> 30, 0 -> 30, 2.5 -> 2, -1 -> 30, 'x' -> 30, 99 -> 30; the DSH seam type says `maxResults` is "passed through unchanged and enforced on the way back by the seam" (omitted = no bound), so the provider's pass-through is the contract, not a bug to "fix".
+- Files touched: docs/API_REFERENCE.md, EVOLUTION_LOG.md
+- Approach: replaced the inaccurate row with the measured behavior; verified against `packages/web/web/src/types.ts` and `index.ts` seam code.
+- Verification:
+  - test: PASS — 226/226
+  - lint: PASS — `npm run check`
+  - build/typecheck: N/A; `node bench/bench.mjs --check` PASS
+- Status: DONE
+- Follow-up: `search_then_read` does not forward `timeRangeIgnored` (new field from iteration 10) — candidate for the next iteration.
+- Candidate rejected this round: changing provider behavior to reject fractional/zero — would break the seam's "passed through unchanged" contract.
