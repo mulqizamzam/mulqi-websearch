@@ -946,6 +946,32 @@ test('capPage caps nested string fields and nested arrays inside an item', async
   }
 })
 
+test('limit-taking tools reject a fractional value above 1 before doing any work', async () => {
+  const mod = await loadPlugin()
+  const { ctx, registered } = fakeContext()
+  mod.apply(ctx, {})
+  const advancedSearch = registered.tools.find((tool) => tool.name === 'advanced_search')
+  const platformSearch = registered.tools.find((tool) => tool.name === 'platform_search')
+  const xSearch = registered.tools.find((tool) => tool.name === 'x_search')
+  const research = registered.tools.find((tool) => tool.name === 'search_then_read')
+  await assert.rejects(
+    () => advancedSearch.execute({ query: 'x', maxResults: 2.5 }, { signal: undefined }),
+    /result limit must be a positive number/,
+  )
+  await assert.rejects(
+    () => platformSearch.execute({ query: 'x', platform: 'github', maxResults: 2.5 }, { signal: undefined }),
+    /result limit must be a positive number/,
+  )
+  await assert.rejects(
+    () => xSearch.execute({ query: 'x', max_results: 2.5 }, { signal: undefined }),
+    /result limit must be a positive number/,
+  )
+  await assert.rejects(
+    () => research.execute({ query: 'x', maxPages: 2.5 }, { signal: undefined }),
+    /result limit must be a positive number/,
+  )
+})
+
 test('free_search_test stops probing when the caller aborts', async () => {
   const mod = await loadPlugin()
   const { ctx, registered } = fakeContext()

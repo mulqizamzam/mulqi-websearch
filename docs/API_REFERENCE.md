@@ -116,7 +116,7 @@ All nine tools declare `timeoutMs: 120000`, `isConcurrencySafe: true`, and `outp
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
 | `query` | string | yes | Trimmed; empty rejected with `query is required` |
-| `maxResults` | number | no | 1–10; the tool schema rejects values outside the range |
+| `maxResults` | number | no | Integer 1–10; the tool schema rejects values outside the range, and a fractional value is rejected at runtime with `result limit must be a positive number` |
 | `timeRange` | string | no | `day`/`week`/`month`/`year`, `12h`/`3d`/`2mo`/`1y`, or `YYYY-MM-DD`; invalid rejected |
 | `engine` | string | no | Enum of all 15 backend ids; an unknown id is rejected with `invalid engine: <id>` |
 
@@ -137,7 +137,7 @@ Output: `query`, `ok`, `total`, `elapsedMs`, `budgetMs`, `results[]`, `health[]`
 |---|---|---|---|
 | `platform` | string | yes | One of `github`, `v2ex`, `bilibili`, `reddit`, `hn`, `stackoverflow`, `wikipedia`, `npm` |
 | `query` | string | yes | Trimmed |
-| `maxResults` | number | no | 1–10 (schema-bounded); default 5 |
+| `maxResults` | number | no | Integer 1–10 (schema-bounded); default 5; fractional rejected at runtime |
 
 Output: `ok`, `platform`, `backend` (`platform:<id>`), `sources[]`, `truncated`.
 
@@ -146,7 +146,7 @@ Output: `ok`, `platform`, `backend` (`platform:<id>`), `sources[]`, `truncated`.
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
 | `query` | string | yes | Trimmed |
-| `max_results` | number | no | 1–100 (schema-bounded); default 8 |
+| `max_results` | number | no | Integer 1–100 (schema-bounded); default 8; fractional rejected at runtime |
 
 Output: `summary`, `items[]`, `uncertainty[]`, `status` (`ok` or `degraded`), `truncated`. `summary` is capped at `maxBodyChars`; `items[]` are preserved as structured objects but cut to 50 entries with each string field capped at 1000 characters (nested objects and nested arrays are capped too — a nested array is cut to 50 entries). `truncated` reports any cut.
 
@@ -204,7 +204,7 @@ Output: `ok`, `total`, `succeeded`, `failed`, and `results[]` with `inputUrl`, `
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
 | `queries` | string[] | yes | 1–5 queries |
-| `maxResults` | number | no | Per-query result count, default 5, max 10 |
+| `maxResults` | number | no | Per-query result count, default 5, max 10; must be a positive integer (a bad value fails each query item, not the whole call) |
 | `timeRange` | string | no | Shared time window |
 | `engine` | string | no | Shared backend preference |
 
@@ -216,7 +216,7 @@ Output: `ok`, `total`, `succeeded`, `failed`, `results[]`, and `combinedSources[
 |---|---|---|---|
 | `query` | string | yes | The search query |
 | `maxResults` | number | no | Search result count, default 5, max 10 |
-| `maxPages` | number | no | Pages to read, default 2, max 5 |
+| `maxPages` | number | no | Pages to read, default 2, max 5; must be a positive integer |
 | `timeRange` | string | no | Optional time window |
 | `engine` | string | no | Optional backend preference |
 

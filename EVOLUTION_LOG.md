@@ -242,3 +242,16 @@ net-policy block (Clash/mihomo fake-IP range — needs opt-out design,
 - Status: DONE
 - Follow-up: none.
 - Candidate rejected this round: none.
+
+## Iteration 17 — fractional result limits are rejected as documented
+- Feature/Change: `positiveLimit()` now requires `Number.isInteger(value)` (plus finite and >= 1), so `maxResults: 2.5`, `max_results: 1.5`, `maxPages: 2.5` throw `result limit must be a positive number` instead of being silently floored. Values above the cap still clamp (`11` -> `10`).
+- Rationale: the function's own comment, the existing regression test title ("rejects fractional limits") and the API docs promised rejection of fractional values — but only 0.5 was tested, and it was rejected for being < 1. A true fraction like 2.5 was silently floored (probe: accepted, floored to 2; 0, -1, NaN, 'x' threw). Same for every caller: advanced_search/platform_search `maxResults`, x_search `max_results`, search_then_read `maxPages`.
+- Files touched: lib/index.js, test/regression.test.mjs, docs/API_REFERENCE.md, docs/ARCHITECTURE.md, docs/CONFIGURATION.md, EVOLUTION_LOG.md
+- Approach: `!Number.isInteger(value)` in the guard, drop the now-redundant `Math.floor` in the clamp; new regression test asserts 2.5 is rejected by all four limit-taking tools before any network work.
+- Verification:
+  - test: PASS — 229/229 (+1 new)
+  - lint: PASS — `npm run check`
+  - build/typecheck: N/A; `node bench/bench.mjs --check` PASS
+- Status: DONE
+- Follow-up: `fetch_many` `concurrency` still floors a fractional value via its own Math.floor (schema min1 max5) — not part of this change; candidate.
+- Candidate rejected this round: none.

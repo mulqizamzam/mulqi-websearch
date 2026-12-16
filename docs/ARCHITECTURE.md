@@ -42,7 +42,7 @@ Ten search engines are reused from `dsh-free-search`: `searchBing`, `searchDdgHt
 ## Search request lifecycle
 
 1. A tool call or a direct `ctx.web.search()` produces a request with `query`, optional `maxResults`, `timeRange`, `engine`.
-2. `buildRequest()` (`lib/index.js`) validates and trims `query`, clamps `maxResults` to 1–10, parses `timeRange` with `parseTimeRange()` and rejects an unparseable value with `invalid timeRange: <value>`, and accepts `engine` only when it is in `BACKEND_IDS`.
+2. `buildRequest()` (`lib/index.js`) validates and trims `query`, validates `maxResults` as an integer 1–10 (a fractional or non-positive value throws `result limit must be a positive number`; above 10 is clamped), parses `timeRange` with `parseTimeRange()` and rejects an unparseable value with `invalid timeRange: <value>`, and accepts `engine` only when it is in `BACKEND_IDS`.
 3. `RoundRobinScheduler.order()` (`lib/scheduler.js`) builds the attempt queue:
    - filter out unusable backends — a backend with `key` needs a non-empty key string;
    - rotate the ring by `cursor++`;
